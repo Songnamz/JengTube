@@ -2,6 +2,18 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import xyz.jeng.jengtube.ui.theme.Surface2
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,6 +81,7 @@ fun LibraryScreen(
     onPlay: (WatchHistoryEntry) -> Unit,
     onOpenPlaylist: (id: String, title: String) -> Unit,
     onShowHistory: () -> Unit,
+    onShowPlaylists: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -145,21 +158,32 @@ fun LibraryScreen(
                 }
             }
 
-            // --- Liked videos and playlists ---
+            // --- Playlists: same sideways row as History ---
             if (signedIn) {
                 item {
-                    Text(
-                        "Playlists",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Playlists", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onShowPlaylists) { Text("Show all") }
+                    }
                 }
                 item {
-                    LibraryRow(Icons.Outlined.ThumbUp, "Liked videos", null) { onOpenPlaylist(LIKED, "Liked videos") }
-                }
-                items(playlists, key = { "pl-" + it.id }) { playlist ->
-                    LibraryRow(Icons.AutoMirrored.Outlined.PlaylistPlay, playlist.title, "${playlist.count} videos") {
-                        onOpenPlaylist(playlist.id, playlist.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "liked") {
+                            PlaylistCard(title = "Liked videos", subtitle = "Videos you liked", thumbnailUrl = null, liked = true) {
+                                onOpenPlaylist(LIKED, "Liked videos")
+                            }
+                        }
+                        items(playlists.take(HISTORY_ROW_MAX), key = { "pl-" + it.id }) { playlist ->
+                            PlaylistCard(playlist.title, "${playlist.count} videos", playlist.thumbnailUrl, count = playlist.count) {
+                                onOpenPlaylist(playlist.id, playlist.title)
+                            }
+                        }
                     }
                 }
             } else {
@@ -220,6 +244,117 @@ private fun LibraryRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable(onClick = onClick),
     )
+}
+
+/** A playlist in the sideways row: thumbnail with the video count on top, title, subtitle. */
+@Composable
+private fun PlaylistCard(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    liked: Boolean = false,
+    count: Int = -1,
+    onClick: () -> Unit,
+) {
+    Column(Modifier.width(168.dp).clickable(onClick = onClick)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (liked) Brush.linearGradient(listOf(Color(0xFFE53935), Color(0xFF8E24AA))) else SolidColor(Surface2)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (liked) {
+                Icon(Icons.Filled.ThumbUp, null, tint = Color.White, modifier = Modifier.size(36.dp))
+            } else {
+                if (thumbnailUrl != null) {
+                    AsyncImage(thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, modifier = Modifier.size(36.dp))
+                }
+                if (count >= 0) {
+                    Row(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text(" $count", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+/** All your playlists, opened from "Show all". */
+@Composable
+fun PlaylistsScreen(onBack: () -> Unit, onOpenPlaylist: (id: String, title: String) -> Unit) {
+    val container = LocalContext.current.appContainer
+    var playlists by remember { mutableStateOf<List<Playlist>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching { container.account.api.myPlaylists() }
+            .onSuccess { playlists = it }
+            .onFailure { error = it.message }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Playlists") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+    ) { padding ->
+        val modifier = Modifier.fillMaxSize().padding(padding)
+        when {
+            error != null -> MessageBox("Couldn't load playlists", error, modifier = modifier)
+            playlists == null -> xyz.jeng.jengtube.ui.components.LoadingBox(modifier)
+            else -> LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
+                item(key = "liked") {
+                    PlaylistListRow("Liked videos", "Videos you liked", null, liked = true) { onOpenPlaylist(LIKED, "Liked videos") }
+                }
+                items(playlists!!, key = { it.id }) { playlist ->
+                    PlaylistListRow(playlist.title, "${playlist.count} videos", playlist.thumbnailUrl) {
+                        onOpenPlaylist(playlist.id, playlist.title)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistListRow(title: String, subtitle: String, thumbnailUrl: String?, liked: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(140.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (liked) Brush.linearGradient(listOf(Color(0xFFE53935), Color(0xFF8E24AA))) else SolidColor(Surface2)),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                liked -> Icon(Icons.Filled.ThumbUp, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                thumbnailUrl != null -> AsyncImage(thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else -> Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null)
+            }
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** The full watch history, opened from "Show all". */

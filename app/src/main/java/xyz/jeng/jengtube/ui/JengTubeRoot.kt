@@ -1,5 +1,12 @@
 package xyz.jeng.jengtube.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,9 +37,6 @@ import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +59,7 @@ import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
 import xyz.jeng.jengtube.ui.library.HistoryScreen
+import xyz.jeng.jengtube.ui.library.PlaylistsScreen
 import android.net.Uri
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -149,10 +154,14 @@ private fun MainUi(
                 Column(if (onTab) Modifier else Modifier.navigationBarsPadding()) {
                     if (state.hasVideo && !state.expanded) MiniPlayer(playback, state)
                     if (onTab) {
-                        NavigationBar(containerColor = Background) {
+                        // Compact bar (Material's NavigationBar is 80dp tall).
+                        Row(
+                            Modifier.fillMaxWidth().background(Background).navigationBarsPadding().height(52.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             TABS.forEach { tab ->
                                 val selected = route == tab.route
-                                NavigationBarItem(
+                                CompactNavItem(
                                     selected = selected,
                                     onClick = {
                                         nav.navigate(tab.route) {
@@ -173,10 +182,10 @@ private fun MainUi(
                                                 if (profile != null) {
                                                     Box(
                                                         Modifier
-                                                            .size(26.dp)
+                                                            .size(24.dp)
                                                             .border(if (selected) 2.dp else 0.dp, if (selected) Color.White else Color.Transparent, CircleShape)
                                                             .padding(if (selected) 2.dp else 0.dp),
-                                                    ) { Avatar(profile.avatarUrl, size = if (selected) 22 else 26, name = profile.name) }
+                                                    ) { Avatar(profile.avatarUrl, size = if (selected) 20 else 24, name = profile.name) }
                                                 } else {
                                                     Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
                                                 }
@@ -184,8 +193,7 @@ private fun MainUi(
                                             else -> Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
                                         }
                                     },
-                                    label = { Text(tab.label) },
-                                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
+                                    label = tab.label,
                                 )
                             }
                         }
@@ -206,6 +214,7 @@ private fun MainUi(
                         onPlay = { entry -> playback.play(entry.url, entry.toPreview()) },
                         onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
                         onShowHistory = { nav.navigate("history") },
+                        onShowPlaylists = { nav.navigate("playlists") },
                         onSearch = openSearch,
                         onSettings = openSettings,
                     )
@@ -224,6 +233,12 @@ private fun MainUi(
                         onPlay = play,
                     )
                 }
+                composable("playlists") {
+                    PlaylistsScreen(
+                        onBack = { nav.popBackStack() },
+                        onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
+                    )
+                }
                 composable("history") {
                     HistoryScreen(onBack = { nav.popBackStack() }, onPlay = { entry -> playback.play(entry.url, entry.toPreview()) })
                 }
@@ -239,6 +254,42 @@ private fun MainUi(
             exit = slideOutVertically { it },
         ) {
             VideoScreen(playback, state)
+        }
+    }
+}
+
+
+/** One item of the compact bottom bar: icon over a small label. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CompactNavItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    label: String,
+) {
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 32.dp),
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+        ) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+            Text(
+                label,
+                fontSize = 10.sp,
+                maxLines = 1,
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
