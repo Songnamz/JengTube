@@ -186,6 +186,27 @@ class PlaybackController(
             }
         })
 
+        // During a phone call Android denies audio focus, which keeps ExoPlayer paused even when
+        // you press play. While a call is active, stop asking for focus so playing is allowed.
+        scope.launch {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            var inCall = false
+            while (isActive) {
+                val nowInCall = audioManager.mode == android.media.AudioManager.MODE_IN_CALL ||
+                    audioManager.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                if (nowInCall != inCall) {
+                    inCall = nowInCall
+                    // Pause when the call starts (as usual); you can press play during the call.
+                    if (inCall) {
+                        exo.pause()
+                        if (_state.value.isWeb) web.player.pause()
+                    }
+                    exo.setAudioAttributes(exo.audioAttributes, /* handleAudioFocus = */ !inCall)
+                }
+                delay(1_000)
+            }
+        }
+
         // Periodically persist the resume position.
         scope.launch {
             while (isActive) {

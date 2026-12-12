@@ -9,7 +9,12 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +46,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Always light status/navigation bar icons: the app is always dark, even if the phone isn't.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
 
         addOnPictureInPictureModeChangedListener { info ->
             inPip = info.isInPictureInPictureMode
@@ -50,7 +59,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            JengTubeTheme { JengTubeRoot(inPictureInPicture = inPip) }
+            JengTubeTheme {
+                // The Surface gives all text the theme's light content color (was black outside Scaffolds).
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    JengTubeRoot(inPictureInPicture = inPip)
+                }
+            }
         }
 
         lifecycleScope.launch { appContainer.settings.settings.collect { settings = it; updatePipParams() } }

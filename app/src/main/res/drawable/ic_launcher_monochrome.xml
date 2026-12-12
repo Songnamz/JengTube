@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version for Android 13+ themed icons: play button with the triangle cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M36,33 L72,33 C79,33 84,37 84.6,44 C85.2,50 85.2,58 84.6,64 C84,71 79,75 72,75 L36,75 C29,75 24,71 23.4,64 C22.8,58 22.8,50 23.4,44 C24,37 29,33 36,33 Z M47,43.5 L47,64.5 L65,54 Z" />
+</vector>

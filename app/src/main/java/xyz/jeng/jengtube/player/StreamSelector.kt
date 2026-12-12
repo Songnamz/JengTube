@@ -25,10 +25,11 @@ object StreamSelector {
         }
     }
 
+    // The quality label ("720p") rather than pixel height, so vertical videos (Shorts, 720x1280) rank right.
     private fun heightOf(stream: VideoStream): Int =
-        stream.height.takeIf { it > 0 }
-            ?: Regex("(\\d+)p").find(stream.resolution.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
-            ?: 0
+        Regex("(\\d+)p").find(stream.resolution.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+            ?: minOf(stream.height, stream.width).takeIf { it > 0 }
+            ?: stream.height.coerceAtLeast(0)
 
     private fun codecRank(stream: VideoStream): Int {
         val codec = stream.codec.orEmpty().lowercase()

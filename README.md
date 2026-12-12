@@ -8,6 +8,7 @@ A personal, ad-free YouTube client for Android. It's built for one phone and ins
 - Picture-in-picture: press Home while a video plays.
 - Player gestures: double-tap left or right to skip 10 s, long-press for 2x speed, swipe down to shrink to the mini player, swipe up for fullscreen.
 - Quality, speed and caption choices, and videos resume where you left off.
+- Shorts tab: swipe up through Shorts, picked from what you watch. They loop and pause when you leave the tab.
 - Autoplay: when a video ends, the next one from "Up next" plays, like a mix. Previous and next work from the player, the mini player, the notification, the lock screen and headset buttons.
 - Open or share any YouTube link to JengTube.
 - Web player fallback: if NewPipe can't play a video (an error, HTTP 403, or no start within 8 s), JengTube switches to YouTube's own mobile player inside the app. Ads, Shorts and the header are hidden, and background play, PiP and lock-screen controls still work. Those videos are remembered, so next time they open in the web player straight away. Settings → Clear web-player list resets this.

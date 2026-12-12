@@ -49,6 +49,17 @@ class YoutubeRepository {
         FeedPage(more.items.toVideoItems(), more.nextPage)
     }
 
+    /** One page of Shorts for a search query (YouTube returns Shorts mixed with normal videos). */
+    suspend fun shorts(query: String, page: Page? = null): FeedPage = withContext(Dispatchers.IO) {
+        val q = searchQuery(query)
+        val (items, next) = if (page == null) {
+            SearchInfo.getInfo(service, q).let { it.relatedItems to it.nextPage }
+        } else {
+            SearchInfo.getMoreItems(service, q, page).let { it.items to it.nextPage }
+        }
+        FeedPage(items.mapNotNull { it.toShortItemOrNull() }.distinctBy { it.id }, next)
+    }
+
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank()) emptyList() else service.suggestionExtractor.suggestionList(query)
     }

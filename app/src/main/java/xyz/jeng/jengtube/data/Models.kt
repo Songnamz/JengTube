@@ -41,9 +41,22 @@ fun StreamInfoItem.isShort(): Boolean =
         url.contains("/shorts/") ||
         (streamType == StreamType.VIDEO_STREAM && duration in 1..60)
 
+/** Regular feeds: Shorts are left out (they have their own tab). */
 fun InfoItem.toVideoItemOrNull(): VideoItem? {
     val item = this as? StreamInfoItem ?: return null
     if (item.isShort()) return null
+    return item.toVideoItem()
+}
+
+/** Shorts tab: only Shorts. */
+fun InfoItem.toShortItemOrNull(): VideoItem? {
+    val item = this as? StreamInfoItem ?: return null
+    if (!item.isShort()) return null
+    return item.toVideoItem()
+}
+
+private fun StreamInfoItem.toVideoItem(): VideoItem? {
+    val item = this
     val id = videoIdOf(item.url) ?: return null
     return VideoItem(
         url = item.url,

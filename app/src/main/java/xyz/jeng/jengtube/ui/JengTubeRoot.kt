@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -40,6 +42,7 @@ import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
+import xyz.jeng.jengtube.ui.shorts.ShortsScreen
 import xyz.jeng.jengtube.ui.library.LibraryScreen
 import xyz.jeng.jengtube.ui.search.SearchScreen
 import xyz.jeng.jengtube.ui.settings.ErrorLogScreen
@@ -55,6 +58,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val TABS = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    Tab("shorts", "Shorts", Icons.Outlined.Bolt, Icons.Filled.Bolt),
     Tab("subscriptions", "Subscriptions", Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
     Tab("library", "Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
 )
@@ -103,7 +107,7 @@ fun JengTubeRoot(inPictureInPicture: Boolean) {
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
                 Column(if (onTab) Modifier else Modifier.navigationBarsPadding()) {
-                    if (state.hasVideo && !state.expanded) MiniPlayer(playback, state)
+                    if (state.hasVideo && !state.expanded && route != "shorts") MiniPlayer(playback, state)
                     if (onTab) {
                         NavigationBar(containerColor = Background) {
                             TABS.forEach { tab ->
@@ -133,6 +137,7 @@ fun JengTubeRoot(inPictureInPicture: Boolean) {
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             ) {
                 composable("home") { HomeScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
+                composable("shorts") { ShortsScreen() }
                 composable("subscriptions") { SubscriptionsScreen(onSearch = openSearch, onSettings = openSettings) }
                 composable("library") {
                     LibraryScreen(

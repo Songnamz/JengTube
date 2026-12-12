@@ -68,13 +68,29 @@ video.video-stream, video.html5-main-video {
   var desiredRate = 1;
   var userPaused = false;
   var lastKicked = null;
+  // Until this time, keep re-starting playback if something other than the user pauses it
+  // (e.g. Android audio focus during a phone call, or muted-autoplay rules).
+  var forcePlayUntil = 0;
   function video() { return document.querySelector('video.html5-main-video') || document.querySelector('video'); }
   window.jt = {
-    play: function () { userPaused = false; var v = video(); if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } },
+    play: function () { userPaused = false; forcePlayUntil = Date.now() + 8000; var v = video(); if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } },
     pause: function () { userPaused = true; var v = video(); if (v) v.pause(); },
     seek: function (s) { var v = video(); if (v) v.currentTime = s; },
     speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; }
   };
+
+  // Mobile YouTube autoplays muted ("Tap to unmute"). Always undo that outside ads;
+  // the phone's volume buttons are the volume control.
+  function unmute(v) {
+    if (v.muted) v.muted = false;
+    if (v.volume < 1) v.volume = 1;
+    var mp = document.getElementById('movie_player');
+    try {
+      if (mp && mp.isMuted && mp.isMuted()) { mp.unMute(); if (mp.setVolume) mp.setVolume(100); }
+    } catch (e) {}
+    var b = document.querySelector('.ytp-unmute, button.ytp-unmute, .ytmUnmuteButton, ytm-unmute-button button');
+    if (b) { try { b.click(); } catch (e) {} }
+  }
 
   // 4. Ad skipping.
   var inAd = false;
@@ -105,9 +121,13 @@ video.video-stream, video.html5-main-video {
     var ad = handleAds();
     var v = video();
     if (v && userPaused && !v.paused && !ad) v.pause();
-    // Start each new video once (mobile YouTube does not always autoplay).
-    if (v && !userPaused && v.paused && !v.ended && v.currentSrc && v.currentSrc !== lastKicked) {
+    // New video: allow a few seconds of forced start (mobile YouTube does not always autoplay).
+    if (v && v.currentSrc && v.currentSrc !== lastKicked) {
       lastKicked = v.currentSrc;
+      if (!userPaused) forcePlayUntil = Date.now() + 8000;
+    }
+    if (v && !ad) unmute(v);
+    if (v && !userPaused && v.paused && !v.ended && !ad && Date.now() < forcePlayUntil) {
       var p = v.play(); if (p && p.catch) p.catch(function () {});
     }
     if (window.JengBridge) {
