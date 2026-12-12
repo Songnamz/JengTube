@@ -127,7 +127,11 @@ class PlaybackController(
 
     val player: ExoPlayer by lazy { createPlayer() }
     val web: WebPlayer by lazy {
-        WebPlayer(context, onPageVideoChanged = { onWebPageMovedOn() }).also { w ->
+        WebPlayer(
+            context,
+            onPageVideoChanged = { onWebPageMovedOn() },
+            onDebug = { message -> logError("web-call", IllegalStateException(message), message) },
+        ).also { w ->
             w.player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && _state.value.isWeb) onVideoEnded()

@@ -136,6 +136,9 @@ video.video-stream, video.html5-main-video {
   // 5. Report state to the app. Runs from this timer and also from the app every second,
   // because Chromium slows page timers down a lot while the app is in the background.
   var lastTick = 0;
+  var lastPlayError = '';
+  var stuckSince = 0;
+  var stuckReported = null;
   function tick() {
     var now = Date.now();
     if (now - lastTick < 250) return;
@@ -151,7 +154,19 @@ video.video-stream, video.html5-main-video {
     }
     if (v && !ad) unmute(v);
     if (v && !userPaused && v.paused && !v.ended && !ad && (keepPlaying || now < forcePlayUntil)) {
-      var p = v.play(); if (p && p.catch) p.catch(function () {});
+      var p = v.play();
+      if (p && p.catch) p.catch(function (e) { lastPlayError = (e && (e.name + ': ' + e.message)) || String(e); });
+    }
+    // During a call: report once per video if playback stays paused despite retries.
+    if (v && keepPlaying && !userPaused && v.paused && !v.ended && !ad) {
+      if (!stuckSince) stuckSince = now;
+      if (now - stuckSince > 10000 && stuckReported !== v.currentSrc && window.JengBridge && JengBridge.onDebug) {
+        stuckReported = v.currentSrc;
+        JengBridge.onDebug('Web player stays paused during a call. visibility=' + document.visibilityState +
+          ', readyState=' + v.readyState + ', lastPlayError=' + (lastPlayError || 'none'));
+      }
+    } else {
+      stuckSince = 0;
     }
     if (window.JengBridge) {
       if (v) {

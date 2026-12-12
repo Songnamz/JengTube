@@ -29,6 +29,8 @@ class WebPlayer(
     private val context: Context,
     /** The page moved on to a different video by itself (YouTube autoplay). */
     private val onPageVideoChanged: () -> Unit,
+    /** Diagnostics from the page (e.g. playback stuck paused during a call), for the error log. */
+    private val onDebug: (String) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
@@ -86,7 +88,7 @@ class WebPlayer(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(): WebView = WebView(context).apply {
+    private fun create(): WebView = AlwaysVisibleWebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(Color.BLACK)
         settings.javaScriptEnabled = true
@@ -156,6 +158,11 @@ class WebPlayer(
 
     private inner class Bridge {
         @JavascriptInterface
+        fun onDebug(message: String) {
+            main.post { this@WebPlayer.onDebug(message) }
+        }
+
+        @JavascriptInterface
         fun onState(paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean, url: String?) {
             main.post {
                 checkMovedOn(url, ad)
@@ -163,5 +170,22 @@ class WebPlayer(
                 player.onPageState(paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad)
             }
         }
+    }
+}
+
+/**
+ * A WebView that never tells Chromium its window is hidden or unfocused. When Chromium thinks
+ * it's in the background it throttles the page, and it asks Android for audio focus before
+ * playing and pauses if that's refused, which Android always does during a phone call. That's
+ * why the web player paused in the background and in PiP during calls, and lagged in the background.
+ */
+private class AlwaysVisibleWebView(context: Context) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        // GONE means the view is being torn down; anything else is reported as VISIBLE.
+        super.onWindowVisibilityChanged(if (visibility == android.view.View.GONE) visibility else android.view.View.VISIBLE)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(true)
     }
 }
