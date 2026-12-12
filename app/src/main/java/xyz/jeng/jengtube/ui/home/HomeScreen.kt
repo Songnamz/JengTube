@@ -3,6 +3,7 @@
 package xyz.jeng.jengtube.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -28,17 +28,24 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.AppContainer
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.HomeCategory
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.YoutubeRepository
+import xyz.jeng.jengtube.data.db.ErrorLogEntry
 import xyz.jeng.jengtube.ui.components.LoadingBox
 import xyz.jeng.jengtube.ui.components.MainTopBar
 import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoCard
 
-class HomeViewModel(private val repo: YoutubeRepository) : ViewModel() {
+class HomeViewModel(private val container: AppContainer) : ViewModel() {
+    private val repo = container.youtube
     val categories = repo.homeCategories
 
     var selected by mutableStateOf(categories.first())
@@ -51,8 +58,11 @@ class HomeViewModel(private val repo: YoutubeRepository) : ViewModel() {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** Shown above the feed, e.g. why "For you" shows trending instead. */
+    var note by mutableStateOf<String?>(null)
+        private set
 
-    private val cache = mutableMapOf<String, List<VideoItem>>()
+    private val cache = mutableMapOf<String, Pair<List<VideoItem>, String?>>()
 
     init {
         load(selected)
@@ -68,7 +78,8 @@ class HomeViewModel(private val repo: YoutubeRepository) : ViewModel() {
     private fun load(category: HomeCategory, refresh: Boolean = false) {
         val cached = cache[category.kioskId]
         if (cached != null && !refresh) {
-            items = cached
+            items = cached.first
+            note = cached.second
             error = null
             loading = false
             return
@@ -77,23 +88,77 @@ class HomeViewModel(private val repo: YoutubeRepository) : ViewModel() {
         error = null
         viewModelScope.launch {
             try {
-                val page = repo.kiosk(category.kioskId)
-                cache[category.kioskId] = page.items
-                if (selected == category) items = page.items
+                val (list, message) = if (category.kioskId == YoutubeRepository.FOR_YOU) forYou() else repo.kiosk(category.kioskId).items to null
+                cache[category.kioskId] = list to message
+                if (selected == category) {
+                    items = list
+                    note = message
+                }
             } catch (e: Exception) {
-                if (selected == category) error = e.message ?: e.javaClass.simpleName
+                val message = e.message ?: e.javaClass.simpleName
+                if (selected == category) error = message
+                container.errorLog.insert(
+                    ErrorLogEntry(
+                        time = System.currentTimeMillis(),
+                        videoUrl = null,
+                        stage = "home:${category.kioskId}",
+                        message = message,
+                        stackTrace = e.stackTraceToString(),
+                    )
+                )
             } finally {
-                loading = false
-                refreshing = false
+                if (selected == category) {
+                    loading = false
+                    refreshing = false
+                }
             }
         }
+    }
+
+    /**
+     * Personal feed without signing in: YouTube's mixes for a few recently watched videos,
+     * interleaved, without videos you just watched. Each refresh picks different seeds.
+     */
+    private suspend fun forYou(): Pair<List<VideoItem>, String?> {
+        val history = container.watchHistory.all().first()
+        if (history.isEmpty()) {
+            val trending = repo.kiosk("trending_music").items
+            return trending to "Watch a few videos and this becomes your own feed. Trending music for now."
+        }
+        val seeds = (history.take(4) + history.drop(4).take(16).shuffled().take(4)).distinctBy { it.videoId }
+        val mixes = coroutineScope {
+            seeds.map { seed ->
+                async { runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }.getOrDefault(emptyList()) }
+            }.awaitAll()
+        }.filter { it.isNotEmpty() }
+        if (mixes.isEmpty()) throw IllegalStateException("Couldn't load recommendations. Pull down to try again.")
+
+        val recentlyWatched = history.take(30).map { it.videoId }.toSet()
+        val seen = HashSet<String>()
+        val feed = mutableListOf<VideoItem>()
+        val iterators = mixes.map { it.iterator() }
+        var added = true
+        while (added && feed.size < 80) {
+            added = false
+            for (it in iterators) {
+                while (it.hasNext()) {
+                    val item = it.next()
+                    if (item.id !in recentlyWatched && seen.add(item.id)) {
+                        feed += item
+                        added = true
+                        break
+                    }
+                }
+            }
+        }
+        return feed to null
     }
 }
 
 @Composable
 fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val container = LocalContext.current.appContainer
-    val vm = viewModel { HomeViewModel(container.youtube) }
+    val vm = viewModel { HomeViewModel(container) }
 
     Scaffold(topBar = { MainTopBar(onSearch, onSettings) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -114,21 +179,34 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
                 }
             }
             PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-                when {
-                    vm.loading -> LoadingBox()
-                    vm.error != null -> MessageBox(
-                        "Couldn't load videos",
-                        vm.error,
-                        actionLabel = "Retry",
-                        onAction = vm::refresh,
-                    )
-                    vm.items.isEmpty() -> MessageBox("Nothing here right now", "Pull down to refresh.")
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp)) {
-                        items(vm.items, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+                // Always a scrollable list, so pull-to-refresh works even on the empty/error screens.
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp)) {
+                    when {
+                        vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
+                        vm.error != null -> item {
+                            Box(Modifier.fillParentMaxSize()) {
+                                MessageBox("Couldn't load videos", vm.error, actionLabel = "Retry", onAction = vm::refresh)
+                            }
+                        }
+                        vm.items.isEmpty() -> item {
+                            Box(Modifier.fillParentMaxSize()) { MessageBox("Nothing here right now", "Pull down to refresh.") }
+                        }
+                        else -> {
+                            vm.note?.let { message ->
+                                item {
+                                    Text(
+                                        message,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            items(vm.items, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+                        }
                     }
                 }
             }
         }
     }
 }
-

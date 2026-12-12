@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
+import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
@@ -16,9 +17,14 @@ data class HomeCategory(val kioskId: String, val label: String)
 
 /** All network access to YouTube goes through NewPipeExtractor here. Every call runs on IO. */
 class YoutubeRepository {
+    companion object {
+        const val FOR_YOU = "for_you"
+    }
+
     private val service get() = ServiceList.YouTube
 
     val homeCategories = listOf(
+        HomeCategory(FOR_YOU, "For you"),
         HomeCategory("trending_music", "Music"),
         HomeCategory("trending_gaming", "Gaming"),
         HomeCategory("trending_movies_and_shows", "Movies & shows"),
@@ -48,10 +54,22 @@ class YoutubeRepository {
     }
 
     suspend fun kiosk(kioskId: String): FeedPage = withContext(Dispatchers.IO) {
-        val extractor = service.kioskList.getExtractorById(kioskId, null)
+        try {
+            fetchKiosk(kioskId, forceCountry = null)
+        } catch (e: Exception) {
+            // YouTube Charts (music) only covers some countries, Thailand not included:
+            // fall back to the US chart instead of showing nothing.
+            if (kioskId == "trending_music") fetchKiosk(kioskId, forceCountry = "US") else throw e
+        }
+    }
+
+    private fun fetchKiosk(kioskId: String, forceCountry: String?): FeedPage {
+        val list = service.kioskList
+        if (forceCountry != null) list.forceContentCountry(ContentCountry(forceCountry))
+        val extractor = list.getExtractorById(kioskId, null)
         extractor.fetchPage()
         val info = KioskInfo.getInfo(extractor)
-        FeedPage(info.relatedItems.toVideoItems(), info.nextPage)
+        return FeedPage(info.relatedItems.toVideoItems(), info.nextPage)
     }
 
     /**
