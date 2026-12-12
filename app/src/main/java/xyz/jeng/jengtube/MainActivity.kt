@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         addOnPictureInPictureModeChangedListener { info ->
             inPip = info.isInPictureInPictureMode
             playback.onWindowChanged(if (inPip) "entered PiP" else "left PiP")
+            if (!inPip) playback.saveDiagnostics("pip-diagnostics", "What happened to playback in picture-in-picture")
             // The PiP window was closed with its X button: stop the audio too.
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playback.activePlayer.pause()
         }

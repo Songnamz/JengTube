@@ -79,7 +79,8 @@ video.video-stream, video.html5-main-video {
   function touched() { lastTouch = Date.now(); }
   document.addEventListener('touchstart', touched, true);
   document.addEventListener('click', touched, true);
-  function debug(msg) { if (keepPlaying && window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
+  function debug(msg) { if (window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
+  var lastTitle = '';
   document.addEventListener('pause', function (e) {
     if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = true;
     if (e.target && e.target.tagName === 'VIDEO') debug('page pause event (touch ' + (Date.now() - lastTouch) + ' ms ago, userPaused=' + userPaused + ')');
@@ -161,7 +162,12 @@ video.video-stream, video.html5-main-video {
       var p = v.play();
       if (p && p.catch) p.catch(function (e) { lastPlayError = (e && (e.name + ': ' + e.message)) || String(e); });
     }
-    if (v && keepPlaying && now - lastSnapshot > 5000) {
+    var title = (document.title || '').replace(/ - YouTube$/, '');
+    if (title && title !== 'YouTube' && title !== lastTitle && window.JengBridge && JengBridge.onTitle) {
+      lastTitle = title;
+      JengBridge.onTitle(title);
+    }
+    if (v && now - lastSnapshot > 5000) {
       lastSnapshot = now;
       debug('page: paused=' + v.paused + ' t=' + (v.currentTime || 0).toFixed(1) + ' muted=' + v.muted +
         ' vol=' + v.volume + ' ready=' + v.readyState + ' userPaused=' + userPaused + ' ad=' + ad +

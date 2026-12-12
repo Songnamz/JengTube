@@ -39,6 +39,11 @@ class WebPlayer(
     private var loadedAt = 0L
     private var movedOnReported = false
 
+    /** The page's video title (from document.title), for videos NewPipe can't read. */
+    @Volatile
+    var pageTitle: String? = null
+        private set
+
     /** During a phone call: undo pauses the user didn't make (Android keeps pausing the page). */
     var keepPlaying = false
         set(value) {
@@ -65,6 +70,7 @@ class WebPlayer(
         loadedVideoId = videoId
         loadedAt = android.os.SystemClock.elapsedRealtime()
         movedOnReported = false
+        pageTitle = null
         player.setMedia(MediaItem.Builder().setMediaId(videoId).setMediaMetadata(metadata).build())
         val start = if (startSeconds > 0) "&t=${startSeconds}s" else ""
         view().loadUrl("https://m.youtube.com/watch?v=$videoId$start")
@@ -157,6 +163,11 @@ class WebPlayer(
     }
 
     private inner class Bridge {
+        @JavascriptInterface
+        fun onTitle(title: String) {
+            pageTitle = title
+        }
+
         @JavascriptInterface
         fun onDebug(message: String) {
             main.post { this@WebPlayer.onDebug(message) }

@@ -109,7 +109,6 @@ class PlaybackController(
 ) {
     // Declared first: the call watcher started in init may use them right away.
     private val callLog = mutableListOf<String>()
-    private var callLogActive = false
     private val diagTime = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -205,18 +204,16 @@ class PlaybackController(
             while (isActive) {
                 val nowInCall = audioManager.mode == android.media.AudioManager.MODE_IN_CALL ||
                     audioManager.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
-                if (inCall && ++snapshotCounter % 5 == 0) {
+                if (++snapshotCounter % 5 == 0 && (inCall || activePlayer.playWhenReady)) {
                     diag("app: mode=${audioManager.mode} web=${_state.value.isWeb} playWhenReady=${activePlayer.playWhenReady} isPlaying=${activePlayer.isPlaying}")
                 }
                 if (nowInCall != inCall) {
                     inCall = nowInCall
                     if (inCall) {
-                        callLog.clear()
-                        callLogActive = true
                         diag("call started (mode=${audioManager.mode}, web=${_state.value.isWeb}, playing=${activePlayer.isPlaying})")
                     } else {
                         diag("call ended")
-                        flushCallLog()
+                        saveDiagnostics("call-diagnostics", "What happened to playback during the call")
                     }
                     // Pause when the call starts (as usual); you can press play during the call.
                     if (inCall) {
@@ -261,12 +258,13 @@ class PlaybackController(
     // Call diagnostics: what happened to playback during a phone call, written to the error log
     // as one "call-diagnostics" entry when the call ends.
 
+    /** Always-on rolling log of playback events (last 300), saved at moments worth looking at. */
     fun diag(message: String) {
-        if (callLogActive && callLog.size < 400) callLog += diagTime.format(java.util.Date()) + "  " + message
+        callLog += diagTime.format(java.util.Date()) + "  " + message
+        while (callLog.size > 300) callLog.removeAt(0)
     }
 
-    private fun flushCallLog() {
-        callLogActive = false
+    fun saveDiagnostics(stage: String, message: String) {
         if (callLog.isEmpty()) return
         val text = callLog.joinToString("\n")
         callLog.clear()
@@ -275,8 +273,8 @@ class PlaybackController(
                 ErrorLogEntry(
                     time = System.currentTimeMillis(),
                     videoUrl = _state.value.url,
-                    stage = "call-diagnostics",
-                    message = "What happened to playback during the call",
+                    stage = stage,
+                    message = message,
                     stackTrace = text,
                 )
             )
@@ -425,6 +423,16 @@ class PlaybackController(
      * Title and "Up next" list for the web player. Tries the normal video info first, then
      * YouTube's mix for the video, which usually still works when playback extraction doesn't.
      */
+    /** The web page's title, once YouTube has filled it in (for videos opened from a link). */
+    private suspend fun awaitPageTitle(videoId: String): String? {
+        repeat(30) {
+            if (_state.value.videoId != videoId) return null
+            web.pageTitle?.let { return it }
+            delay(500)
+        }
+        return null
+    }
+
     private fun loadWebDetails(videoId: String, url: String?) {
         scope.launch {
             val fromInfo: VideoDetails? = try {
@@ -433,11 +441,29 @@ class PlaybackController(
                 null
             }
             val details: VideoDetails? = fromInfo ?: try {
-                val mix = repo.mix(videoId)
-                val self = mix.firstOrNull { it.id == videoId }
                 val preview = _state.value.preview
+                val mix = try {
+                    repo.mix(videoId)
+                } catch (e: Throwable) {
+                    // Some videos have no mix ("Could not get playlistData"): search by title instead.
+                    emptyList()
+                }
+                val self = mix.firstOrNull { it.id == videoId }
+                val title = self?.title ?: preview?.title?.takeIf { it.isNotBlank() } ?: awaitPageTitle(videoId)
+                val related = mix.filterNot { it.id == videoId }.ifEmpty {
+                    if (title.isNullOrBlank()) {
+                        emptyList()
+                    } else {
+                        try {
+                            repo.search(title).items.filterNot { it.id == videoId }
+                        } catch (e: Throwable) {
+                            logError("related", e, rootMessage(e))
+                            emptyList()
+                        }
+                    }
+                }
                 VideoDetails(
-                    title = self?.title ?: preview?.title.orEmpty(),
+                    title = title.orEmpty(),
                     channelName = self?.channelName ?: preview?.channelName.orEmpty(),
                     channelUrl = self?.channelUrl,
                     channelAvatarUrl = self?.channelAvatarUrl ?: preview?.channelAvatarUrl,
@@ -449,7 +475,7 @@ class PlaybackController(
                     thumbnailUrl = self?.thumbnailUrl ?: preview?.thumbnailUrl,
                     durationSeconds = self?.durationSeconds ?: preview?.durationSeconds ?: 0,
                     isLive = false,
-                    related = mix.filterNot { it.id == videoId },
+                    related = related,
                 )
             } catch (e: Throwable) {
                 logError("related", e, rootMessage(e))
