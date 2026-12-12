@@ -210,7 +210,7 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
     private fun prefetchAround(index: Int) {
         for (offset in 1..3) {
             val next = items.getOrNull(index + offset) ?: break
-            if (next.id in infoCache || !prefetching.add(next.id)) continue
+            if (infoCache.containsKey(next.id) || !prefetching.add(next.id)) continue
             viewModelScope.launch {
                 try {
                     infoCache[next.id] = repo.streamInfo(next.url)
