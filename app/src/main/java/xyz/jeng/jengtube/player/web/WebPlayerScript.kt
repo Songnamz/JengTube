@@ -76,7 +76,9 @@ video.video-stream, video.html5-main-video {
   var keepPlaying = false;
   // Pauses made by tapping YouTube's own controls count as the user's.
   var lastTouch = 0;
-  function touched() { lastTouch = Date.now(); }
+  // Only real finger input: our own button clicks (unmute, skip ad) have isTrusted = false and
+  // used to make every pause look like the user's.
+  function touched(e) { if (e && e.isTrusted) lastTouch = Date.now(); }
   document.addEventListener('touchstart', touched, true);
   document.addEventListener('click', touched, true);
   function debug(msg) { if (window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
@@ -105,14 +107,19 @@ video.video-stream, video.html5-main-video {
   // Mobile YouTube autoplays muted ("Tap to unmute"). Always undo that outside ads;
   // the phone's volume buttons are the volume control.
   function unmute(v) {
-    if (v.muted) v.muted = false;
-    if (v.volume < 1) v.volume = 1;
     var mp = document.getElementById('movie_player');
-    try {
-      if (mp && mp.isMuted && mp.isMuted()) { mp.unMute(); if (mp.setVolume) mp.setVolume(100); }
-    } catch (e) {}
+    var playerMuted = false;
+    try { playerMuted = !!(mp && mp.isMuted && mp.isMuted()); } catch (e) {}
+    if (!v.muted && !playerMuted) {
+      if (v.volume < 1) v.volume = 1;
+      return;
+    }
+    v.muted = false;
+    if (v.volume < 1) v.volume = 1;
+    try { if (playerMuted) { mp.unMute(); if (mp.setVolume) mp.setVolume(100); } } catch (e) {}
+    // Only click "Tap to unmute" while actually muted, and only if it's on screen.
     var b = document.querySelector('.ytp-unmute, button.ytp-unmute, .ytmUnmuteButton, ytm-unmute-button button');
-    if (b) { try { b.click(); } catch (e) {} }
+    if (b && b.offsetParent !== null) { try { b.click(); } catch (e) {} }
   }
 
   // 4. Ad skipping.
