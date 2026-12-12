@@ -11,7 +11,12 @@ val releaseKeystore = System.getenv("JENGTUBE_KEYSTORE")?.let { file(it) }?.take
 
 android {
     namespace = "xyz.jeng.jengtube"
-    compileSdk = 37
+    compileSdk {
+        // Recent AndroidX/Coil releases require the 37.1+ minor SDK.
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "xyz.jeng.jengtube"
