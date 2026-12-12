@@ -37,6 +37,23 @@ class WebPlayer(
     private var loadedAt = 0L
     private var movedOnReported = false
 
+    /** During a phone call: undo pauses the user didn't make (Android keeps pausing the page). */
+    var keepPlaying = false
+        set(value) {
+            field = value
+            webView?.evaluateJavascript("window.jt && jt.keep($value)", null)
+        }
+
+    // Chromium slows page timers to about once a minute in the background, so the app drives
+    // the page script itself: state updates, auto-next and play retries keep working.
+    private val ticker = object : Runnable {
+        override fun run() {
+            webView?.takeIf { loadedVideoId != null }
+                ?.evaluateJavascript("window.jt && (jt.keep($keepPlaying), jt.tick())", null)
+            main.postDelayed(this, 1_000)
+        }
+    }
+
     val player = WebViewPlayer(Looper.getMainLooper()) { js -> webView?.evaluateJavascript(js, null) }
 
     /** The single WebView, created on first use. Detach it from any old parent before adding it. */
@@ -49,10 +66,18 @@ class WebPlayer(
         player.setMedia(MediaItem.Builder().setMediaId(videoId).setMediaMetadata(metadata).build())
         val start = if (startSeconds > 0) "&t=${startSeconds}s" else ""
         view().loadUrl("https://m.youtube.com/watch?v=$videoId$start")
+        main.removeCallbacks(ticker)
+        main.postDelayed(ticker, 1_000)
+    }
+
+    /** The app window changed (minimize, PiP, background): undo pauses that follow for a few seconds. */
+    fun holdPlaying(ms: Long = 4_000) {
+        webView?.evaluateJavascript("window.jt && jt.hold($ms)", null)
     }
 
     fun stop() {
         loadedVideoId = null
+        main.removeCallbacks(ticker)
         player.setMedia(null)
         webView?.let {
             it.evaluateJavascript("window.jt && jt.pause()", null)
@@ -69,6 +94,9 @@ class WebPlayer(
         settings.mediaPlaybackRequiresUserGesture = false
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
+        // Keep the page's renderer process at full priority while the app is in the background,
+        // so playback doesn't stutter there.
+        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         // Look like mobile Chrome rather than an embedded WebView.
         settings.userAgentString = settings.userAgentString
             .replace("; wv", "")

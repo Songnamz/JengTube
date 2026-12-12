@@ -202,6 +202,8 @@ class PlaybackController(
                         if (_state.value.isWeb) web.player.pause()
                     }
                     exo.setAudioAttributes(exo.audioAttributes, /* handleAudioFocus = */ !inCall)
+                    // Web player: Android keeps pausing the page during a call; undo pauses you didn't make.
+                    web.keepPlaying = inCall
                 }
                 delay(1_000)
             }
@@ -229,7 +231,15 @@ class PlaybackController(
         if (s.player !== target) s.player = target
     }
 
-    fun setExpanded(expanded: Boolean) = _state.update { it.copy(expanded = expanded) }
+    fun setExpanded(expanded: Boolean) {
+        _state.update { it.copy(expanded = expanded) }
+        onWindowChanged()
+    }
+
+    /** Minimize/expand, PiP and going to the background can make the web page pause by itself. */
+    fun onWindowChanged() {
+        if (_state.value.isWeb) web.holdPlaying()
+    }
 
     fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true) {
         val videoId = videoIdOf(url)

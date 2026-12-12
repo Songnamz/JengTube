@@ -71,12 +71,30 @@ video.video-stream, video.html5-main-video {
   // Until this time, keep re-starting playback if something other than the user pauses it
   // (e.g. Android audio focus during a phone call, or muted-autoplay rules).
   var forcePlayUntil = 0;
+  // During a phone call Android keeps pausing the page's media. While this is on (set by the
+  // app during calls), any pause the user didn't make is undone.
+  var keepPlaying = false;
+  // Pauses made by tapping YouTube's own controls count as the user's.
+  var lastTouch = 0;
+  function touched() { lastTouch = Date.now(); }
+  document.addEventListener('touchstart', touched, true);
+  document.addEventListener('click', touched, true);
+  document.addEventListener('pause', function (e) {
+    if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = true;
+  }, true);
+  document.addEventListener('play', function (e) {
+    if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = false;
+  }, true);
   function video() { return document.querySelector('video.html5-main-video') || document.querySelector('video'); }
   window.jt = {
     play: function () { userPaused = false; forcePlayUntil = Date.now() + 8000; var v = video(); if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } },
     pause: function () { userPaused = true; var v = video(); if (v) v.pause(); },
     seek: function (s) { var v = video(); if (v) v.currentTime = s; },
-    speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; }
+    speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; },
+    keep: function (on) { keepPlaying = !!on; },
+    // The app's window changed (minimize, PiP, background): undo pauses that follow for a moment.
+    hold: function (ms) { var v = video(); if (!userPaused && v && !v.paused) forcePlayUntil = Math.max(forcePlayUntil, Date.now() + ms); },
+    tick: function () { tick(); }
   };
 
   // Mobile YouTube autoplays muted ("Tap to unmute"). Always undo that outside ads;
@@ -115,8 +133,13 @@ video.video-stream, video.html5-main-video {
     return ad;
   }
 
-  // 5. Report state to the app.
-  setInterval(function () {
+  // 5. Report state to the app. Runs from this timer and also from the app every second,
+  // because Chromium slows page timers down a lot while the app is in the background.
+  var lastTick = 0;
+  function tick() {
+    var now = Date.now();
+    if (now - lastTick < 250) return;
+    lastTick = now;
     addCss();
     var ad = handleAds();
     var v = video();
@@ -127,7 +150,7 @@ video.video-stream, video.html5-main-video {
       if (!userPaused) forcePlayUntil = Date.now() + 8000;
     }
     if (v && !ad) unmute(v);
-    if (v && !userPaused && v.paused && !v.ended && !ad && Date.now() < forcePlayUntil) {
+    if (v && !userPaused && v.paused && !v.ended && !ad && (keepPlaying || now < forcePlayUntil)) {
       var p = v.play(); if (p && p.catch) p.catch(function () {});
     }
     if (window.JengBridge) {
@@ -138,7 +161,8 @@ video.video-stream, video.html5-main-video {
         JengBridge.onState(true, 0, -1, false, true, false, location.href);
       }
     }
-  }, 500);
+  }
+  setInterval(tick, 500);
 })();
 """.replace("\${CSS_JSON}", jsonString(CSS))
 
