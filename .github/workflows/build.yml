@@ -59,8 +59,10 @@ jobs:
         if: failure()
         run: |
           # Turn Kotlin/Java/Gradle errors into annotations so they show on the run's summary page.
-          grep -E "^e: |error:|What went wrong|Could not resolve|Execution failed|Unresolved reference" build.log \
-            | head -n 60 | while IFS= read -r line; do echo "::error::${line}"; done || true
+          { grep -E "^e: |error:|Unresolved reference" build.log | head -n 40; grep -A 30 "What went wrong" build.log | head -n 60; } > errors.txt || true
+          # One multi-line annotation (GitHub caps a step at 10 annotations).
+          MSG=$(sed -e "s/%/%25/g" errors.txt | awk 1 ORS="%0A")
+          echo "::error title=Build errors::${MSG}"
 
       - name: Collect APK
         id: apk
