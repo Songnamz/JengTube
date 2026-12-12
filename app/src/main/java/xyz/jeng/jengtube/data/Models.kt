@@ -48,6 +48,18 @@ fun InfoItem.toVideoItemOrNull(): VideoItem? {
     return item.toVideoItem()
 }
 
+/**
+ * Channel pictures seen anywhere in the app (search, trending, video pages), reused for lists
+ * that come without them, such as mixes in "For you".
+ */
+object AvatarCache {
+    private val byChannel = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(channelUrl: String?, avatarUrl: String?) {
+        if (!channelUrl.isNullOrBlank() && !avatarUrl.isNullOrBlank()) byChannel[channelUrl] = avatarUrl
+    }
+    fun get(channelUrl: String?): String? = channelUrl?.let { byChannel[it] }
+}
+
 private fun StreamInfoItem.toVideoItem(): VideoItem? {
     val item = this
     val id = videoIdOf(item.url) ?: return null
