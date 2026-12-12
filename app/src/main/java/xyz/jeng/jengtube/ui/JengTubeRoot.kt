@@ -27,6 +27,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,7 +54,10 @@ import xyz.jeng.jengtube.ui.theme.Background
 import xyz.jeng.jengtube.ui.video.MiniPlayer
 import xyz.jeng.jengtube.ui.video.PlayerSurface
 import xyz.jeng.jengtube.ui.video.VideoScreen
-import xyz.jeng.jengtube.ui.video.WebPlayerSurface
+import xyz.jeng.jengtube.ui.video.LocalWebSlots
+import xyz.jeng.jengtube.ui.video.WebPlayerHost
+import xyz.jeng.jengtube.ui.video.WebPlayerSlot
+import xyz.jeng.jengtube.ui.video.WebSlots
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -82,18 +87,35 @@ fun JengTubeRoot(inPictureInPicture: Boolean) {
     val playback = LocalContext.current.appContainer.playback
     val state by playback.state.collectAsStateWithLifecycle()
 
-    if (inPictureInPicture) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (state.isWeb) {
-                WebPlayerSurface(playback.web.view(), Modifier.fillMaxSize())
-            } else {
-                PlayerSurface(playback.player, Modifier.fillMaxSize())
-            }
-        }
-        return
-    }
-
+    // Hoisted above the PiP switch so the screen you were on survives picture-in-picture.
     val nav = rememberNavController()
+    val webSlots = remember { WebSlots() }
+
+    CompositionLocalProvider(LocalWebSlots provides webSlots) {
+        Box(Modifier.fillMaxSize()) {
+            if (inPictureInPicture) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    if (state.isWeb) {
+                        WebPlayerSlot(WebSlots.PIP, Modifier.fillMaxSize())
+                    } else {
+                        PlayerSurface(playback.player, Modifier.fillMaxSize())
+                    }
+                }
+            } else {
+                MainUi(playback, state, nav)
+            }
+            // Always the same composable while a web video plays: the WebView never leaves the window.
+            if (state.isWeb) WebPlayerHost(playback.web.view(), webSlots)
+        }
+    }
+}
+
+@Composable
+private fun MainUi(
+    playback: xyz.jeng.jengtube.player.PlaybackController,
+    state: xyz.jeng.jengtube.player.PlaybackUiState,
+    nav: androidx.navigation.NavHostController,
+) {
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val onTab = TABS.any { it.route == route }

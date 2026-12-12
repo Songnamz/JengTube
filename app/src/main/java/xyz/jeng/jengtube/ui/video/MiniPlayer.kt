@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -43,7 +44,14 @@ fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier:
             Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(JengRed))
         }
         Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumbnail(state.thumbnailUrl, 0, false, Modifier.width(110.dp), corner = 0)
+            if (state.isWeb) {
+                // Live video; the transparent overlay keeps taps opening the player instead of the web page.
+                WebPlayerSlot(WebSlots.MINI, Modifier.width(110.dp).fillMaxHeight().background(Color.Black)) {
+                    Box(Modifier.fillMaxSize().clickable { controller.setExpanded(true) })
+                }
+            } else {
+                Thumbnail(state.thumbnailUrl, 0, false, Modifier.width(110.dp), corner = 0)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(state.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

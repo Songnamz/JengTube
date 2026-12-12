@@ -383,8 +383,8 @@ private fun WebPlayerBox(
     modifier: Modifier,
 ) {
     val progress = rememberPlayerProgress(controller.web.player)
-    Box(modifier.background(Color.Black)) {
-        WebPlayerSurface(controller.web.view(), Modifier.fillMaxSize())
+    // The video itself is drawn by WebPlayerHost over this slot; the overlay rides along on top.
+    WebPlayerSlot(WebSlots.PAGE, modifier.background(Color.Black)) {
         if (progress.buffering && !progress.isPlaying && progress.duration == 0L) {
             AsyncImage(
                 model = state.thumbnailUrl,
