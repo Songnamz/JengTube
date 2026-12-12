@@ -45,6 +45,18 @@ class YoutubeDataApi(private val account: GoogleAccount) {
         return Profile(item.optString("id"), snippet.optString("title"), snippet.thumbnail())
     }
 
+    /** Profile pictures for up to 50 channel ids per request (1 quota unit each). */
+    suspend fun channelAvatars(ids: List<String>): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        ids.distinct().chunked(50).forEach { chunk ->
+            val json = get("channels", "part" to "snippet", "id" to chunk.joinToString(","), "maxResults" to "50")
+            json.optJSONArray("items").forEachObject { item ->
+                item.optJSONObject("snippet")?.thumbnail()?.let { out[item.optString("id")] = it }
+            }
+        }
+        return out
+    }
+
     // --- Subscriptions -----------------------------------------------------------------------
 
     suspend fun subscriptions(): List<Channel> {

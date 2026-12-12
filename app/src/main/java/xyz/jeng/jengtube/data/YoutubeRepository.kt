@@ -62,6 +62,12 @@ class YoutubeRepository {
         val nextPage: Page?,
     )
 
+    /** Just a channel's profile picture. */
+    suspend fun channelAvatar(url: String): String? = withContext(Dispatchers.IO) {
+        org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(service, url).avatars.best(240)
+            ?.also { AvatarCache.put(url, it) }
+    }
+
     /** A channel's header and its newest videos (the Videos tab: no Shorts, no lives). */
     suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
         val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(service, url)

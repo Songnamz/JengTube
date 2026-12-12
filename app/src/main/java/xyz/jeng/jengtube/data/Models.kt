@@ -54,10 +54,44 @@ fun InfoItem.toVideoItemOrNull(): VideoItem? {
  */
 object AvatarCache {
     private val byChannel = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var file: java.io.File? = null
+    @Volatile private var dirty = false
+
     fun put(channelUrl: String?, avatarUrl: String?) {
-        if (!channelUrl.isNullOrBlank() && !avatarUrl.isNullOrBlank()) byChannel[channelUrl] = avatarUrl
+        if (channelUrl.isNullOrBlank() || avatarUrl.isNullOrBlank()) return
+        val key = keyOf(channelUrl)
+        if (byChannel.put(key, avatarUrl) != avatarUrl) dirty = true
     }
-    fun get(channelUrl: String?): String? = channelUrl?.let { byChannel[it] }
+
+    fun get(channelUrl: String?): String? = channelUrl?.let { byChannel[keyOf(it)] }
+
+    /** Channel URLs come as https://www.youtube.com/channel/UC... or m.youtube.com; key by channel id. */
+    private fun keyOf(url: String): String = url.substringAfter("/channel/", "").substringBefore('/').substringBefore('?').ifEmpty { url }
+
+    /** Loads pictures saved on the phone (call once at startup, off the main thread). */
+    fun attach(dir: java.io.File) {
+        val f = java.io.File(dir, "channel_avatars.json")
+        file = f
+        runCatching {
+            if (f.exists()) {
+                val json = org.json.JSONObject(f.readText())
+                json.keys().forEach { k -> byChannel.putIfAbsent(k, json.getString(k)) }
+            }
+        }
+    }
+
+    fun save() {
+        val f = file ?: return
+        if (!dirty) return
+        dirty = false
+        runCatching {
+            val json = org.json.JSONObject()
+            byChannel.entries.take(5000).forEach { (k, v) -> json.put(k, v) }
+            val tmp = java.io.File(f.path + ".tmp")
+            tmp.writeText(json.toString())
+            tmp.renameTo(f)
+        }
+    }
 }
 
 private fun StreamInfoItem.toVideoItem(): VideoItem? {

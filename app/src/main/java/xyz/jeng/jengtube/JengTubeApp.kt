@@ -33,6 +33,8 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
         org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.setConsentAccepted(true)
 
         container = AppContainer(this)
+        // Channel pictures saved on the phone (small file; read off the main thread).
+        Thread { xyz.jeng.jengtube.data.AvatarCache.attach(filesDir) }.start()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

@@ -720,7 +720,7 @@ class PlaybackController(
         title = name.orEmpty(),
         channelName = uploaderName.orEmpty(),
         channelUrl = uploaderUrl,
-        channelAvatarUrl = uploaderAvatars.best(240),
+        channelAvatarUrl = uploaderAvatars.best(240).also { xyz.jeng.jengtube.data.AvatarCache.put(uploaderUrl, it) },
         subscriberCount = uploaderSubscriberCount,
         viewCount = viewCount,
         likeCount = likeCount,

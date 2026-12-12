@@ -98,6 +98,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     items = saved.items
                     note = saved.note
                     loading = false
+                    fillAvatars(category, saved.items, persist = false)
                     showingSaved = true
                     savedAge = System.currentTimeMillis() - saved.savedAt
                 } else if (selected == category) {
@@ -116,6 +117,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     items = list
                     note = message
                 }
+                fillAvatars(category, list, persist = true, savedNote = message)
             } catch (e: Exception) {
                 val message = e.message ?: e.javaClass.simpleName
                 if (selected == category && !showingSaved) error = message
@@ -134,6 +136,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     refreshing = false
                 }
             }
+        }
+    }
+
+    /** Mixes come without channel pictures: look them up, then show them in place. */
+    private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, persist: Boolean, savedNote: String? = null) {
+        if (list.none { it.channelAvatarUrl == null }) return
+        viewModelScope.launch {
+            val filled = runCatching { container.avatars.fill(list) }.getOrNull() ?: return@launch
+            if (selected == category && items === list) items = filled
+            val cached = cache[category.kioskId]
+            if (cached != null && cached.first === list) cache[category.kioskId] = filled to cached.second
+            // Only the freshly fetched feed is saved (the old saved one must not overwrite it).
+            if (persist) container.homeCache.write(category.kioskId, filled, savedNote)
         }
     }
 
