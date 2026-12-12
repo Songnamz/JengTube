@@ -2,6 +2,9 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -294,7 +297,7 @@ private fun AccountSheet(onDismiss: () -> Unit) {
                     supportingContent = { if (saved.name != null) Text(saved.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(saved.avatarUrl, size = 40, name = saved.name ?: saved.email) },
                     trailingContent = {
-                        if (saved.email == current) Icon(androidx.compose.material.icons.Icons.Filled.Check, "Current account")
+                        if (saved.email == current) Icon(Icons.Filled.Check, "Current account")
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable {
@@ -305,7 +308,7 @@ private fun AccountSheet(onDismiss: () -> Unit) {
             }
             ListItem(
                 headlineContent = { Text("Add account") },
-                leadingContent = { Icon(androidx.compose.material.icons.Icons.Filled.PersonAdd, null) },
+                leadingContent = { Icon(Icons.Filled.PersonAdd, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable {
                     onDismiss()
@@ -314,7 +317,7 @@ private fun AccountSheet(onDismiss: () -> Unit) {
             )
             ListItem(
                 headlineContent = { Text(if (current != null) "Sign out of $current" else "Sign out") },
-                leadingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Logout, null) },
+                leadingContent = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable {
                     onDismiss()
