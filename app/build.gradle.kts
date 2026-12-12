@@ -119,6 +119,8 @@ dependencies {
     implementation(libs.okhttp)
     // Google sign-in (AuthorizationClient) for the YouTube Data API: likes, playlists, subscriptions.
     implementation(libs.play.services.auth)
+    // Periodic check for new uploads from subscriptions (Notifications tab).
+    implementation(libs.androidx.work.runtime)
     implementation(libs.rxjava)
     implementation(libs.rxandroid)
     implementation(libs.kotlinx.coroutines.android)

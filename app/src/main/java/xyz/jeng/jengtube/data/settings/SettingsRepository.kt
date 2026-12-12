@@ -29,6 +29,7 @@ class SettingsRepository(private val context: Context) {
         val autoPip = booleanPreferencesKey("auto_pip")
         val autoplay = booleanPreferencesKey("autoplay")
         val googleSignedIn = booleanPreferencesKey("google_signed_in")
+        val uploadsChecked = booleanPreferencesKey("uploads_checked")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -43,6 +44,10 @@ class SettingsRepository(private val context: Context) {
     /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
     suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
     suspend fun setGoogleSignedIn(value: Boolean) = context.dataStore.edit { it[Keys.googleSignedIn] = value }
+
+    /** The first new-uploads check has run (it records existing videos without notifying). */
+    suspend fun uploadsChecked(): Boolean = context.dataStore.data.first()[Keys.uploadsChecked] ?: false
+    suspend fun setUploadsChecked(value: Boolean = true) = context.dataStore.edit { it[Keys.uploadsChecked] = value }
 
     private fun Preferences.toSettings() = AppSettings(
         defaultQuality = this[Keys.quality] ?: "720p",

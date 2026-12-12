@@ -85,7 +85,7 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Library") },
+                title = { Text("You") },
                 actions = {
                     IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
                     IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
@@ -94,6 +94,27 @@ fun LibraryScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 16.dp)) {
+            // --- Profile ---
+            val profile = (accountState as? AccountState.SignedIn)?.profile
+            if (profile != null) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        xyz.jeng.jengtube.ui.components.Avatar(profile.avatarUrl, size = 64, name = profile.name)
+                        Column(Modifier.padding(start = 16.dp)) {
+                            Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "Signed in with Google",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             // --- History ---
             item {
                 Row(

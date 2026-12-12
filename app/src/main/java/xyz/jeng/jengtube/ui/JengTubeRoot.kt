@@ -1,5 +1,18 @@
 package xyz.jeng.jengtube.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.ui.unit.dp
+import xyz.jeng.jengtube.account.AccountState
+import xyz.jeng.jengtube.ui.components.Avatar
+import xyz.jeng.jengtube.ui.notifications.NotificationsScreen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -12,14 +25,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Subscriptions
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -44,7 +53,6 @@ import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
-import xyz.jeng.jengtube.ui.shorts.ShortsScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
 import xyz.jeng.jengtube.ui.library.HistoryScreen
 import android.net.Uri
@@ -68,9 +76,10 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val TABS = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab("shorts", "Shorts", Icons.Outlined.Bolt, Icons.Filled.Bolt),
     Tab("subscriptions", "Subscriptions", Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
-    Tab("library", "Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
+    Tab("notifications", "Notifications", Icons.Outlined.Notifications, Icons.Filled.Notifications),
+    // "You": drawn with the profile picture when signed in (see the bar below).
+    Tab("library", "You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
 )
 
 private fun WatchHistoryEntry.toPreview() = VideoItem(
@@ -124,6 +133,10 @@ private fun MainUi(
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val onTab = TABS.any { it.route == route }
+    val container = LocalContext.current.appContainer
+    val account by container.account.state.collectAsStateWithLifecycle()
+    val unreadFlow = remember { container.uploadNotifications.unreadCount() }
+    val unread by unreadFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     val play: (VideoItem) -> Unit = { playback.play(it.url, it) }
     val openSearch = { nav.navigate("search") }
@@ -134,7 +147,7 @@ private fun MainUi(
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
                 Column(if (onTab) Modifier else Modifier.navigationBarsPadding()) {
-                    if (state.hasVideo && !state.expanded && route != "shorts") MiniPlayer(playback, state)
+                    if (state.hasVideo && !state.expanded) MiniPlayer(playback, state)
                     if (onTab) {
                         NavigationBar(containerColor = Background) {
                             TABS.forEach { tab ->
@@ -148,7 +161,29 @@ private fun MainUi(
                                             restoreState = true
                                         }
                                     },
-                                    icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label) },
+                                    icon = {
+                                        when (tab.route) {
+                                            "notifications" -> BadgedBox(
+                                                badge = {
+                                                    if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                                                },
+                                            ) { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label) }
+                                            "library" -> {
+                                                val profile = (account as? AccountState.SignedIn)?.profile
+                                                if (profile != null) {
+                                                    Box(
+                                                        Modifier
+                                                            .size(26.dp)
+                                                            .border(if (selected) 2.dp else 0.dp, if (selected) Color.White else Color.Transparent, CircleShape)
+                                                            .padding(if (selected) 2.dp else 0.dp),
+                                                    ) { Avatar(profile.avatarUrl, size = if (selected) 22 else 26, name = profile.name) }
+                                                } else {
+                                                    Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
+                                                }
+                                            }
+                                            else -> Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
+                                        }
+                                    },
                                     label = { Text(tab.label) },
                                     colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
                                 )
@@ -164,7 +199,7 @@ private fun MainUi(
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             ) {
                 composable("home") { HomeScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
-                composable("shorts") { ShortsScreen() }
+                composable("notifications") { NotificationsScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
                 composable("subscriptions") { SubscriptionsScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
                 composable("library") {
                     LibraryScreen(

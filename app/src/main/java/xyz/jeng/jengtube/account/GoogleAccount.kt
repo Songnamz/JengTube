@@ -22,7 +22,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.settings.SettingsRepository
+import xyz.jeng.jengtube.notifications.UploadChecker
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -67,6 +69,7 @@ class GoogleAccount(private val context: Context, private val settings: Settings
         scope.launch {
             if (!settings.isGoogleSignedIn()) return@launch
             _state.value = AccountState.SignedIn(null)
+            UploadChecker.schedule(context)
             try {
                 accessToken()
                 loadProfile()
@@ -119,6 +122,9 @@ class GoogleAccount(private val context: Context, private val settings: Settings
         _state.value = AccountState.SignedOut
         scope.launch {
             settings.setGoogleSignedIn(false)
+            UploadChecker.cancel(context)
+            settings.setUploadsChecked(false)
+            context.appContainer.uploadNotifications.clear()
             if (old != null) {
                 withContext(Dispatchers.IO) { runCatching { GoogleAuthUtil.clearToken(context, old) } }
             }
@@ -137,6 +143,7 @@ class GoogleAccount(private val context: Context, private val settings: Settings
         }
         settings.setGoogleSignedIn(true)
         _state.value = AccountState.SignedIn(null)
+        UploadChecker.schedule(context)
         loadProfile()
     }
 

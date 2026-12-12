@@ -73,7 +73,11 @@ class YoutubeDataApi(private val account: GoogleAccount) {
      * Newest regular videos from these channels, newest first. Uses each channel's "UULF"
      * playlist, which holds only long-form uploads: no Shorts, no live streams.
      */
-    suspend fun feed(channels: List<Channel>, perChannel: Int = 6): List<VideoItem> = coroutineScope {
+    suspend fun feed(channels: List<Channel>, perChannel: Int = 6): List<VideoItem> =
+        feedDated(channels, perChannel).map { it.item }
+
+    /** Like [feed], with each video's publish time. */
+    suspend fun feedDated(channels: List<Channel>, perChannel: Int = 6): List<Dated> = coroutineScope {
         val limit = Semaphore(8)
         channels.map { channel ->
             async {
@@ -85,8 +89,7 @@ class YoutubeDataApi(private val account: GoogleAccount) {
             }
         }.awaitAll().flatten()
             .sortedByDescending { it.publishedAt }
-            .map { it.item }
-            .distinctBy { it.id }
+            .distinctBy { it.item.id }
     }
 
     /** The subscription id if subscribed to this channel, else null. */

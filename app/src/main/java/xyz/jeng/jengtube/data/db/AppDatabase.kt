@@ -24,6 +24,55 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `upload_notifications` (`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`channelName` TEXT NOT NULL, `channelAvatarUrl` TEXT, `thumbnailUrl` TEXT, `publishedAt` INTEGER NOT NULL, " +
+                "`read` INTEGER NOT NULL, PRIMARY KEY(`videoId`))"
+        )
+    }
+}
+
+/** A new upload from a subscribed channel, for the Notifications tab. */
+@Entity(tableName = "upload_notifications")
+data class UploadNotification(
+    @PrimaryKey val videoId: String,
+    val title: String,
+    val channelName: String,
+    val channelAvatarUrl: String?,
+    val thumbnailUrl: String?,
+    /** Epoch millis. */
+    val publishedAt: Long,
+    val read: Boolean,
+) {
+    val url get() = "https://www.youtube.com/watch?v=$videoId"
+}
+
+@Dao
+interface UploadNotificationDao {
+    @Query("SELECT * FROM upload_notifications ORDER BY publishedAt DESC LIMIT 300")
+    fun all(): Flow<List<UploadNotification>>
+
+    @Query("SELECT COUNT(*) FROM upload_notifications WHERE read = 0")
+    fun unreadCount(): Flow<Int>
+
+    @Query("SELECT videoId FROM upload_notifications WHERE videoId IN (:ids)")
+    suspend fun existing(ids: List<String>): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<UploadNotification>)
+
+    @Query("UPDATE upload_notifications SET read = 1 WHERE read = 0")
+    suspend fun markAllRead()
+
+    @Query("DELETE FROM upload_notifications WHERE publishedAt < :before")
+    suspend fun deleteOlderThan(before: Long)
+
+    @Query("DELETE FROM upload_notifications")
+    suspend fun clear()
+}
+
 @Entity(tableName = "search_history")
 data class SearchHistoryEntry(
     @PrimaryKey val query: String,
@@ -127,8 +176,11 @@ interface ErrorLogDao {
 }
 
 @Database(
-    entities = [SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class],
-    version = 2,
+    entities = [
+        SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class,
+        UploadNotification::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -136,11 +188,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun errorLogDao(): ErrorLogDao
     abstract fun fallbackVideoDao(): FallbackVideoDao
+    abstract fun uploadNotificationDao(): UploadNotificationDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "jengtube.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

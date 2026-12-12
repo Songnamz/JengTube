@@ -14,6 +14,7 @@ class AppContainer(context: Context) {
     val watchHistory = database.watchHistoryDao()
     val searchHistory = database.searchHistoryDao()
     val fallbackVideos = database.fallbackVideoDao()
+    val uploadNotifications = database.uploadNotificationDao()
     val account = xyz.jeng.jengtube.account.GoogleAccount(context.applicationContext, settings)
     val updater = xyz.jeng.jengtube.update.Updater(context.applicationContext)
     val playback = xyz.jeng.jengtube.player.PlaybackController(

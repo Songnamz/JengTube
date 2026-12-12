@@ -81,7 +81,7 @@ fun WebPlayerHost(webView: WebView, slots: WebSlots) {
                 .size(bounds.width.toDp(), bounds.height.toDp())
         }
     } else {
-        // No slot on screen (e.g. Shorts tab): stay attached and "visible" at 1dp so it keeps playing smoothly.
+        // No slot on screen (e.g. a full-screen page without the mini player): stay attached and "visible" at 1dp so it keeps playing smoothly.
         Modifier.size(1.dp)
     }
     Box(placement.clipToBounds()) {
