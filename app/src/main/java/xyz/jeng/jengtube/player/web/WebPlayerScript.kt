@@ -82,13 +82,25 @@ video.video-stream, video.html5-main-video {
   var lastUserPauseAt = 0;
   // Only real finger input: our own button clicks (unmute, skip ad) have isTrusted = false and
   // used to make every pause look like the user's.
-  function touched(e) { if (e && e.isTrusted) lastTouch = Date.now(); }
+  // A touch only explains a pause if it hit a button (YouTube's play/pause) while the video was
+  // playing, and only once: YouTube's page also pauses by itself every few seconds after the app
+  // was minimized, and those pauses used to slip through right after any tap (e.g. on Play).
+  var touchWasPlaying = false;
+  function touched(e) {
+    if (!e || !e.isTrusted) return;
+    var t = e.target;
+    if (!t || !t.closest || !t.closest('button, [role="button"], .player-control-play-pause-icon, .ytp-play-button')) return;
+    var v = video();
+    lastTouch = Date.now();
+    touchWasPlaying = !!(v && !v.paused);
+  }
+  function touchPause() { return lastTouch && Date.now() - lastTouch < 1000 && touchWasPlaying; }
   document.addEventListener('touchstart', touched, true);
   document.addEventListener('click', touched, true);
   function debug(msg) { if (window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
   var lastTitle = '';
   document.addEventListener('pause', function (e) {
-    if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) { userPaused = true; lastUserPauseAt = Date.now(); }
+    if (e.target && e.target.tagName === 'VIDEO' && touchPause()) { userPaused = true; lastUserPauseAt = Date.now(); lastTouch = 0; }
     if (e.target && e.target.tagName === 'VIDEO') {
       debug('page pause event (touch ' + (lastTouch ? (Date.now() - lastTouch) + ' ms ago' : 'none') + ', userPaused=' + userPaused +
         ', yt=' + ytState() + ', by: ' + (lastPauseCaller || 'not a script (Chromium/system)') + ')');
@@ -118,7 +130,7 @@ video.video-stream, video.html5-main-video {
   var lastBlockedLog = 0;
   function pauseAllowed(v) {
     var now = Date.now();
-    return now < ourPauseUntil || now - lastTouch < 1500 || userPaused || inAd || (v && v.ended);
+    return now < ourPauseUntil || touchPause() || userPaused || inAd || (v && v.ended);
   }
   function caller() {
     try {
