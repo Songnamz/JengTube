@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -91,10 +92,11 @@ fun LibraryScreen(
 ) {
     val container = LocalContext.current.appContainer
     val historyFlow = remember { container.watchHistory.all() }
-    val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyOrNull by historyFlow.collectAsStateWithLifecycle(initialValue = null)
+    val history = historyOrNull.orEmpty()
     val accountState by container.account.state.collectAsStateWithLifecycle()
     val signedIn = accountState is AccountState.SignedIn
-    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var playlists by remember { mutableStateOf(container.account.api.cachedPlaylists().orEmpty()) }
     val email = (accountState as? AccountState.SignedIn)?.email
     LaunchedEffect(signedIn, email) {
         playlists = if (signedIn) runCatching { container.account.api.myPlaylists() }.getOrDefault(emptyList()) else emptyList()
@@ -161,7 +163,9 @@ fun LibraryScreen(
                 }
             }
             item {
-                if (history.isEmpty()) {
+                if (historyOrNull == null) {
+                    Box(Modifier.fillMaxWidth().height(150.dp))
+                } else if (history.isEmpty()) {
                     Text(
                         "Videos you watch show up here, and continue where you left off.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -379,7 +383,7 @@ private fun PlaylistCard(
 @Composable
 fun PlaylistsScreen(onBack: () -> Unit, onOpenPlaylist: (id: String, title: String) -> Unit) {
     val container = LocalContext.current.appContainer
-    var playlists by remember { mutableStateOf<List<Playlist>?>(null) }
+    var playlists by remember { mutableStateOf(container.account.api.cachedPlaylists()) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         runCatching { container.account.api.myPlaylists() }
@@ -444,7 +448,8 @@ private fun PlaylistListRow(title: String, subtitle: String, thumbnailUrl: Strin
 fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
     val container = LocalContext.current.appContainer
     val historyFlow = remember { container.watchHistory.all() }
-    val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyOrNull by historyFlow.collectAsStateWithLifecycle(initialValue = null)
+    val history = historyOrNull.orEmpty()
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -462,7 +467,9 @@ fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
             )
         },
     ) { padding ->
-        if (history.isEmpty()) {
+        if (historyOrNull == null) {
+            Box(Modifier.fillMaxSize().padding(padding))
+        } else if (history.isEmpty()) {
             MessageBox("No watch history", null, modifier = Modifier.fillMaxSize().padding(padding))
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 4.dp)) {

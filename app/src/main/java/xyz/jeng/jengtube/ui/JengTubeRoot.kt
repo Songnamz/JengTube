@@ -206,6 +206,11 @@ private fun MainUi(
                 navController = nav,
                 startDestination = "home",
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                // Instant screen changes (the default is a crossfade), also when going back.
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
+                popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                popExitTransition = { androidx.compose.animation.ExitTransition.None },
             ) {
                 composable("home") { HomeScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
                 composable("notifications") { NotificationsScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }

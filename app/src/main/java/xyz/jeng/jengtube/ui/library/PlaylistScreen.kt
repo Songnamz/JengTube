@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.Format
 import xyz.jeng.jengtube.data.VideoItem
@@ -34,14 +36,9 @@ import xyz.jeng.jengtube.ui.components.VideoRow
 @Composable
 fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
     val api = LocalContext.current.appContainer.account.api
-    var videos by remember { mutableStateOf<List<VideoItem>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(playlistId) {
-        runCatching { if (playlistId == LIKED) api.likedVideos() else api.playlistVideos(playlistId) }
-            .onSuccess { videos = it }
-            .onFailure { error = it.message ?: it.javaClass.simpleName }
-    }
+    val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "playlist-$playlistId") { PlaylistViewModel(api, playlistId) }
+    val videos = vm.videos
+    val error = vm.error
 
     Scaffold(
         topBar = {
@@ -66,3 +63,19 @@ fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay
 }
 
 const val LIKED = "liked"
+
+/** Keeps the playlist's videos while it's in the back stack, so going back is instant. */
+class PlaylistViewModel(api: xyz.jeng.jengtube.account.YoutubeDataApi, playlistId: String) : androidx.lifecycle.ViewModel() {
+    var videos by mutableStateOf<List<VideoItem>?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            runCatching { if (playlistId == LIKED) api.likedVideos() else api.playlistVideos(playlistId) }
+                .onSuccess { videos = it }
+                .onFailure { error = it.message ?: it.javaClass.simpleName }
+        }
+    }
+}

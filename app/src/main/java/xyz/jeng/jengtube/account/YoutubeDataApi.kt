@@ -146,7 +146,21 @@ class YoutubeDataApi(private val account: GoogleAccount) {
 
     // --- Playlists ---------------------------------------------------------------------------
 
-    suspend fun myPlaylists(): List<Playlist> {
+    @Volatile private var playlistsCache: Pair<Long, List<Playlist>>? = null
+
+    /** Playlists loaded in the last few minutes, for showing screens without waiting. */
+    fun cachedPlaylists(): List<Playlist>? =
+        playlistsCache?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000 }?.second
+
+    suspend fun myPlaylists(): List<Playlist> = cachedPlaylists() ?: loadPlaylists().also {
+        playlistsCache = System.currentTimeMillis() to it
+    }
+
+    fun forgetPlaylists() {
+        playlistsCache = null
+    }
+
+    private suspend fun loadPlaylists(): List<Playlist> {
         val out = mutableListOf<Playlist>()
         var pageToken: String? = null
         do {
@@ -173,6 +187,7 @@ class YoutubeDataApi(private val account: GoogleAccount) {
             .put("snippet", JSONObject().put("title", title))
             .put("status", JSONObject().put("privacyStatus", "private"))
         val json = send("POST", "playlists", body, "part" to "snippet,status")
+        forgetPlaylists()
         return Playlist(json.optString("id"), title, 0, null)
     }
 
@@ -184,6 +199,7 @@ class YoutubeDataApi(private val account: GoogleAccount) {
                 .put("resourceId", JSONObject().put("kind", "youtube#video").put("videoId", videoId)),
         )
         send("POST", "playlistItems", body, "part" to "snippet")
+        forgetPlaylists()
     }
 
     data class Dated(val item: VideoItem, val publishedAt: Instant)

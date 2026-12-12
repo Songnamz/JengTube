@@ -34,7 +34,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import xyz.jeng.jengtube.account.AccountState
@@ -60,32 +60,61 @@ import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoRow
 import xyz.jeng.jengtube.ui.theme.Surface2
 
+/** Keeps the channel's data while it's in the back stack, so going back is instant. */
+class ChannelViewModel(private val container: xyz.jeng.jengtube.AppContainer, url: String) : androidx.lifecycle.ViewModel() {
+    var page by mutableStateOf<YoutubeRepository.ChannelPage?>(null)
+        private set
+    var videos by mutableStateOf<List<VideoItem>>(emptyList())
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+    private var next: org.schabi.newpipe.extractor.Page? = null
+
+    init {
+        viewModelScope.launch {
+            runCatching { container.youtube.channel(url) }
+                .onSuccess {
+                    page = it
+                    videos = it.videos
+                    next = it.nextPage
+                }
+                .onFailure { error = it.message ?: it.javaClass.simpleName }
+        }
+    }
+
+    fun loadMore() {
+        val current = page ?: return
+        val nextPage = next ?: return
+        if (loadingMore) return
+        loadingMore = true
+        viewModelScope.launch {
+            runCatching { container.youtube.channelMore(current, nextPage) }.onSuccess { more ->
+                val known = videos.map { it.id }.toSet()
+                videos = videos + more.items.filter { it.id !in known }
+                next = more.nextPage
+            }.onFailure { next = null }
+            loadingMore = false
+        }
+    }
+}
+
 @Composable
 fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
     val container = LocalContext.current.appContainer
-    val repo = container.youtube
-    val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf<YoutubeRepository.ChannelPage?>(null) }
-    var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
-    var next by remember { mutableStateOf<org.schabi.newpipe.extractor.Page?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var aboutOpen by remember { mutableStateOf(false) }
+    val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "channel-$url") { ChannelViewModel(container, url) }
+    val page = vm.page
+    val videos = vm.videos
+    val error = vm.error
+    val loadingMore = vm.loadingMore
+    var aboutOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // Subscribe button (signed in with Google).
     val account by container.account.state.collectAsStateWithLifecycle()
     val subState = remember(url) { VideoAccountState() }
     val actions = rememberVideoAccountActions(subState)
 
-    LaunchedEffect(url) {
-        runCatching { repo.channel(url) }
-            .onSuccess {
-                page = it
-                videos = it.videos
-                next = it.nextPage
-            }
-            .onFailure { error = it.message ?: it.javaClass.simpleName }
-    }
     LaunchedEffect(page?.id, account is AccountState.SignedIn) {
         val id = page?.id ?: return@LaunchedEffect
         if (account is AccountState.SignedIn) {
@@ -100,20 +129,7 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
             last >= listState.layoutInfo.totalItemsCount - 4
         }
     }
-    LaunchedEffect(nearEnd, next) {
-        val current = page ?: return@LaunchedEffect
-        val nextPage = next ?: return@LaunchedEffect
-        if (!nearEnd || loadingMore) return@LaunchedEffect
-        loadingMore = true
-        scope.launch {
-            runCatching { repo.channelMore(current, nextPage) }.onSuccess { more ->
-                val known = videos.map { it.id }.toSet()
-                videos = videos + more.items.filter { it.id !in known }
-                next = more.nextPage
-            }.onFailure { next = null }
-            loadingMore = false
-        }
-    }
+    LaunchedEffect(nearEnd, videos.size) { if (nearEnd) vm.loadMore() }
 
     Scaffold(
         topBar = {
