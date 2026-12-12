@@ -25,10 +25,17 @@ import java.io.ByteArrayInputStream
  * the video by [WebPlayerScript]. The WebView outlives screens so playback survives navigation,
  * the screen turning off and picture-in-picture. Never opens an external browser.
  */
-class WebPlayer(private val context: Context) {
+class WebPlayer(
+    private val context: Context,
+    /** The page moved on to a different video by itself (YouTube autoplay). */
+    private val onPageVideoChanged: () -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var documentStartSupported = false
+    private var loadedVideoId: String? = null
+    private var loadedAt = 0L
+    private var movedOnReported = false
 
     val player = WebViewPlayer(Looper.getMainLooper()) { js -> webView?.evaluateJavascript(js, null) }
 
@@ -36,12 +43,16 @@ class WebPlayer(private val context: Context) {
     fun view(): WebView = webView ?: create().also { webView = it }
 
     fun load(videoId: String, startSeconds: Long, metadata: MediaMetadata) {
+        loadedVideoId = videoId
+        loadedAt = android.os.SystemClock.elapsedRealtime()
+        movedOnReported = false
         player.setMedia(MediaItem.Builder().setMediaId(videoId).setMediaMetadata(metadata).build())
         val start = if (startSeconds > 0) "&t=${startSeconds}s" else ""
         view().loadUrl("https://m.youtube.com/watch?v=$videoId$start")
     }
 
     fun stop() {
+        loadedVideoId = null
         player.setMedia(null)
         webView?.let {
             it.evaluateJavascript("window.jt && jt.pause()", null)
@@ -103,10 +114,23 @@ class WebPlayer(private val context: Context) {
         webChromeClient = WebChromeClient()
     }
 
+    private fun checkMovedOn(url: String?, ad: Boolean) {
+        val expected = loadedVideoId ?: return
+        if (ad || movedOnReported) return
+        // Ignore the old page still reporting while the new one loads.
+        if (android.os.SystemClock.elapsedRealtime() - loadedAt < 4_000) return
+        val pageId = url?.let { android.net.Uri.parse(it).getQueryParameter("v") } ?: return
+        if (pageId != expected) {
+            movedOnReported = true
+            onPageVideoChanged()
+        }
+    }
+
     private inner class Bridge {
         @JavascriptInterface
         fun onState(paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean, url: String?) {
             main.post {
+                checkMovedOn(url, ad)
                 // During an ad, report "buffering" so the notification doesn't show the ad's timeline.
                 player.onPageState(paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad)
             }

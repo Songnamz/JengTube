@@ -27,21 +27,32 @@ class PlaybackService : MediaSessionService() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // -10 s / +10 s in the previous/next slots of the notification and lock screen.
+        // Previous / next video in the main slots; -10 s / +10 s in the overflow.
+        val previous = CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setDisplayName("Previous")
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .setSlots(CommandButton.SLOT_BACK)
+            .build()
+        val next = CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setDisplayName("Next")
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build()
         val back10 = CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
             .setDisplayName("Back 10 seconds")
             .setPlayerCommand(Player.COMMAND_SEEK_BACK)
-            .setSlots(CommandButton.SLOT_BACK)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         val forward10 = CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10)
             .setDisplayName("Forward 10 seconds")
             .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
-            .setSlots(CommandButton.SLOT_FORWARD)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
 
+        // Placeholder player; attachSession() swaps in the queue-aware one right away.
         val newSession = MediaSession.Builder(this, playback.activePlayer)
             .setSessionActivity(openApp)
-            .setMediaButtonPreferences(listOf(back10, forward10))
+            .setMediaButtonPreferences(listOf(previous, next, back10, forward10))
             .build()
         session = newSession
         // Without this the session is only registered when an outside controller connects,

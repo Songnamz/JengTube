@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,9 @@ fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier:
             }
             IconButton(onClick = { if (player.playWhenReady) player.pause() else player.play() }) {
                 Icon(if (progress.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause")
+            }
+            if (state.upNext != null) {
+                IconButton(onClick = controller::playNext) { Icon(Icons.Filled.SkipNext, "Next") }
             }
             IconButton(onClick = controller::stop, modifier = Modifier.padding(end = 4.dp)) {
                 Icon(Icons.Filled.Close, "Close")

@@ -17,6 +17,8 @@ data class AppSettings(
     val defaultQuality: String = "720p",
     val backgroundPlay: Boolean = true,
     val autoPip: Boolean = true,
+    /** Play the next "Up next" video when one finishes. */
+    val autoplay: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -25,6 +27,7 @@ class SettingsRepository(private val context: Context) {
         val quality = stringPreferencesKey("default_quality")
         val background = booleanPreferencesKey("background_play")
         val autoPip = booleanPreferencesKey("auto_pip")
+        val autoplay = booleanPreferencesKey("autoplay")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -34,11 +37,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDefaultQuality(value: String) = context.dataStore.edit { it[Keys.quality] = value }
     suspend fun setBackgroundPlay(value: Boolean) = context.dataStore.edit { it[Keys.background] = value }
     suspend fun setAutoPip(value: Boolean) = context.dataStore.edit { it[Keys.autoPip] = value }
+    suspend fun setAutoplay(value: Boolean) = context.dataStore.edit { it[Keys.autoplay] = value }
 
     private fun Preferences.toSettings() = AppSettings(
         defaultQuality = this[Keys.quality] ?: "720p",
         backgroundPlay = this[Keys.background] ?: true,
         autoPip = this[Keys.autoPip] ?: true,
+        autoplay = this[Keys.autoplay] ?: true,
     )
 
     companion object {

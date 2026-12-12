@@ -27,10 +27,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -157,7 +159,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
         }
 
         if (state.isWeb) {
-            item { WebModeBanner(state.webReason, onTryNative = controller::tryNative) }
+            item { WebModeNote(onTryNative = controller::tryNative) }
         }
 
         if (details == null) {
@@ -230,13 +232,23 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
 
         if (details.related.isNotEmpty()) {
             item {
-                Text(
-                    "Up next",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Up next", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(
+                        "Autoplay",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = state.autoplay, onCheckedChange = controller::setAutoplay)
+                }
             }
-            items(details.related, key = { "rel-" + it.id }) { item ->
+            val upNext = state.upNext
+            val ordered = listOfNotNull(upNext) + details.related.filter { it.id != upNext?.id }
+            items(ordered, key = { "rel-" + it.id }) { item ->
                 VideoRow(item) { controller.play(item.url, item) }
             }
         }
@@ -260,26 +272,28 @@ private fun Pill(icon: @Composable () -> Unit, text: String, onClick: (() -> Uni
 }
 
 
+/** One quiet line: the video is playing in YouTube's own player, with a way back. */
 @Composable
-private fun WebModeBanner(reason: String?, onTryNative: () -> Unit) {
+private fun WebModeNote(onTryNative: () -> Unit) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .background(Surface2, RoundedCornerShape(12.dp))
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Playing with web player", style = MaterialTheme.typography.labelLarge)
-            Text(
-                reason?.let { "Native player failed: $it" } ?: "This video is on your web-player list",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Icon(
+            Icons.Outlined.Language,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "Playing in web player",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = onTryNative) {
+            Text("Try native", style = MaterialTheme.typography.labelSmall)
         }
-        androidx.compose.material3.TextButton(onClick = onTryNative) { Text("Try native") }
     }
 }

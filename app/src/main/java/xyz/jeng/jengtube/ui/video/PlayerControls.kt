@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
@@ -208,6 +210,7 @@ fun PlayerBox(
         ) {
             ControlsLayer(
                 controller = controller,
+                state = state,
                 progress = progress,
                 fullscreen = fullscreen,
                 onToggleFullscreen = onToggleFullscreen,
@@ -226,6 +229,7 @@ fun PlayerBox(
 @Composable
 private fun ControlsLayer(
     controller: PlaybackController,
+    state: PlaybackUiState,
     progress: PlayerProgress,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
@@ -247,9 +251,17 @@ private fun ControlsLayer(
 
         Row(
             Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(36.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = { controller.playPrevious(); onInteract() }) {
+                Icon(
+                    Icons.Filled.SkipPrevious,
+                    "Previous",
+                    tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.4f),
+                    modifier = Modifier.size(30.dp),
+                )
+            }
             IconButton(onClick = { player.seekBack(); onInteract() }) {
                 Icon(Icons.Outlined.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
             }
@@ -277,6 +289,14 @@ private fun ControlsLayer(
             }
             IconButton(onClick = { player.seekForward(); onInteract() }) {
                 Icon(Icons.Outlined.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+            IconButton(onClick = { controller.playNext(); onInteract() }, enabled = state.upNext != null) {
+                Icon(
+                    Icons.Filled.SkipNext,
+                    "Next",
+                    tint = if (state.upNext != null) Color.White else Color.White.copy(alpha = 0.4f),
+                    modifier = Modifier.size(30.dp),
+                )
             }
         }
 

@@ -77,6 +77,10 @@ data class PlaybackUiState(
     val captions: List<CaptionOption> = emptyList(),
     val selectedCaption: CaptionOption? = null,
     val speed: Float = 1f,
+    /** What plays next (autoplay, "next" button). */
+    val upNext: VideoItem? = null,
+    val autoplay: Boolean = true,
+    val hasPrevious: Boolean = false,
     /** True while the full video screen is shown (false = mini player). */
     val expanded: Boolean = false,
 ) {
@@ -112,8 +116,29 @@ class PlaybackController(
     private var currentInfo: StreamInfo? = null
     private var session: MediaSession? = null
 
+    // Queue: videos played before (for "previous") and recently played IDs (so autoplay doesn't loop).
+    private val backStack = ArrayDeque<VideoItem>()
+    private val recentIds = ArrayDeque<String>()
+    private var autoplay = true
+
+    init {
+        scope.launch { settings.settings.collect { s -> autoplay = s.autoplay; _state.update { it.copy(autoplay = s.autoplay) } } }
+    }
+
     val player: ExoPlayer by lazy { createPlayer() }
-    val web: WebPlayer by lazy { WebPlayer(context) }
+    val web: WebPlayer by lazy {
+        WebPlayer(context, onPageVideoChanged = { onWebPageMovedOn() }).also { w ->
+            w.player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && _state.value.isWeb) onVideoEnded()
+                }
+            })
+        }
+    }
+
+    // What the MediaSession sees: the engines plus previous/next.
+    private val nativeSessionPlayer by lazy { QueuePlayer(player, ::playNextLater, ::playPreviousLater) }
+    private val webSessionPlayer by lazy { QueuePlayer(web.player, ::playNextLater, ::playPreviousLater) }
 
     /** The player currently making sound: what the UI, notification and lock screen control. */
     val activePlayer: Player get() = if (_state.value.isWeb) web.player else player
@@ -154,7 +179,10 @@ class PlaybackController(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) watchdogJob?.cancel()
-                if (playbackState == Player.STATE_ENDED) savePosition(finished = true)
+                if (playbackState == Player.STATE_ENDED) {
+                    savePosition(finished = true)
+                    if (!_state.value.isWeb) onVideoEnded()
+                }
             }
         })
 
@@ -176,30 +204,47 @@ class PlaybackController(
 
     private fun syncSessionPlayer() {
         val s = session ?: return
-        val target = activePlayer
+        val target: Player = if (_state.value.isWeb) webSessionPlayer else nativeSessionPlayer
         if (s.player !== target) s.player = target
     }
 
     fun setExpanded(expanded: Boolean) = _state.update { it.copy(expanded = expanded) }
 
-    fun play(url: String, preview: VideoItem? = null) {
+    fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true) {
         val videoId = videoIdOf(url)
         val current = _state.value
         if (videoId != null && videoId == current.videoId && current.error == null) {
-            setExpanded(true)
+            if (expand) setExpanded(true)
             if (!activePlayer.isPlaying) activePlayer.play()
             return
         }
         savePosition()
+        if (rememberCurrent) currentAsItem()?.let { item ->
+            backStack.addLast(item)
+            while (backStack.size > 50) backStack.removeFirst()
+        }
+        videoId?.let { id ->
+            recentIds.remove(id)
+            recentIds.addLast(id)
+            while (recentIds.size > 40) recentIds.removeFirst()
+        }
         resetEngines()
-        _state.value = PlaybackUiState(url = url, videoId = videoId, preview = preview, loading = true, expanded = true)
+        _state.value = PlaybackUiState(
+            url = url,
+            videoId = videoId,
+            preview = preview,
+            loading = true,
+            expanded = if (expand) true else current.expanded,
+            speed = current.speed,
+            autoplay = autoplay,
+            hasPrevious = backStack.isNotEmpty(),
+        )
         syncSessionPlayer()
         startService()
 
         loadJob = scope.launch {
             if (videoId != null && fallbacks.contains(videoId)) {
                 startWeb(reason = null)
-                loadDetailsQuietly(url)
             } else {
                 loadNative(url, videoId)
             }
@@ -217,6 +262,7 @@ class PlaybackController(
             _state.update {
                 it.copy(details = details, qualities = qualities, selectedQuality = quality, captions = captions)
             }
+            updateUpNext()
 
             val resumeAt = resumePositionMs(videoId, details.durationSeconds, details.isLive)
             val source = withContext(Dispatchers.IO) {
@@ -277,6 +323,7 @@ class PlaybackController(
             ?: resumePositionMs(videoId, s.details?.durationSeconds ?: s.preview?.durationSeconds ?: 0, false)
         web.load(videoId, resumeAt / 1000, currentMetadata())
         web.player.playbackParameters = PlaybackParameters(_state.value.speed)
+        if (_state.value.details == null) loadWebDetails(videoId, s.url)
         recordHistory(videoId, s.url ?: return, resumeAt)
     }
 
@@ -295,22 +342,122 @@ class PlaybackController(
         }
     }
 
-    /** Details (title, related videos...) for the web player, if NewPipe can still read them. */
-    private fun loadDetailsQuietly(url: String) {
+    /**
+     * Title and "Up next" list for the web player. Tries the normal video info first, then
+     * YouTube's mix for the video, which usually still works when playback extraction doesn't.
+     */
+    private fun loadWebDetails(videoId: String, url: String?) {
         scope.launch {
-            try {
-                val info = repo.streamInfo(url)
-                if (_state.value.url == url) _state.update { it.copy(details = info.toDetails()) }
+            val fromInfo: VideoDetails? = try {
+                url?.let { repo.streamInfo(it).toDetails() }
             } catch (_: Throwable) {
+                null
+            }
+            val details: VideoDetails? = fromInfo ?: try {
+                val mix = repo.mix(videoId)
+                val self = mix.firstOrNull { it.id == videoId }
+                val preview = _state.value.preview
+                VideoDetails(
+                    title = self?.title ?: preview?.title.orEmpty(),
+                    channelName = self?.channelName ?: preview?.channelName.orEmpty(),
+                    channelUrl = self?.channelUrl,
+                    channelAvatarUrl = self?.channelAvatarUrl ?: preview?.channelAvatarUrl,
+                    subscriberCount = -1,
+                    viewCount = self?.viewCount ?: preview?.viewCount ?: -1,
+                    likeCount = -1,
+                    uploadedText = self?.uploadedText ?: preview?.uploadedText,
+                    description = "",
+                    thumbnailUrl = self?.thumbnailUrl ?: preview?.thumbnailUrl,
+                    durationSeconds = self?.durationSeconds ?: preview?.durationSeconds ?: 0,
+                    isLive = false,
+                    related = mix.filterNot { it.id == videoId },
+                )
+            } catch (e: Throwable) {
+                logError("related", e, rootMessage(e))
+                null
+            }
+            if (details != null && _state.value.videoId == videoId) {
+                _state.update { it.copy(details = details) }
+                updateUpNext()
             }
         }
+    }
+
+    // ---- Queue ----
+
+    private fun currentAsItem(): VideoItem? {
+        val s = _state.value
+        val url = s.url ?: return null
+        val id = s.videoId ?: return null
+        return VideoItem(
+            url = url,
+            id = id,
+            title = s.title,
+            thumbnailUrl = s.thumbnailUrl,
+            channelName = s.channelName,
+            channelUrl = s.details?.channelUrl,
+            channelAvatarUrl = s.details?.channelAvatarUrl ?: s.preview?.channelAvatarUrl,
+            viewCount = s.details?.viewCount ?: s.preview?.viewCount ?: -1,
+            durationSeconds = s.details?.durationSeconds ?: s.preview?.durationSeconds ?: 0,
+            uploadedText = s.details?.uploadedText ?: s.preview?.uploadedText,
+            isLive = s.details?.isLive ?: false,
+        )
+    }
+
+    /** First related video that wasn't played recently. */
+    private fun updateUpNext() {
+        val related = _state.value.details?.related.orEmpty()
+        val next = related.firstOrNull { it.id !in recentIds && !it.isLive } ?: related.firstOrNull { !it.isLive }
+        _state.update { it.copy(upNext = next) }
+    }
+
+    fun setAutoplay(enabled: Boolean) {
+        scope.launch { settings.setAutoplay(enabled) }
+    }
+
+    private fun onVideoEnded() {
+        if (!autoplay) return
+        val endedId = _state.value.videoId
+        scope.launch {
+            delay(1_500) // a short pause between videos
+            if (_state.value.videoId == endedId) playNext()
+        }
+    }
+
+    /** YouTube's page started its own next video: replace it with ours (or stop if autoplay is off). */
+    private fun onWebPageMovedOn() {
+        if (!_state.value.isWeb) return
+        if (autoplay) playNext() else web.player.pause()
+    }
+
+    fun playNext() {
+        val next = _state.value.upNext ?: return
+        play(next.url, next, rememberCurrent = true, expand = false)
+    }
+
+    fun playPrevious() {
+        val previous = backStack.removeLastOrNull()
+        if (previous == null) {
+            activePlayer.seekTo(0)
+            return
+        }
+        play(previous.url, previous, rememberCurrent = false, expand = false)
+    }
+
+    // Called from inside the MediaSession player: switch videos on the next main-loop pass.
+    private fun playNextLater() {
+        scope.launch { playNext() }
+    }
+
+    private fun playPreviousLater() {
+        scope.launch { playPrevious() }
     }
 
     fun retry() {
         val s = _state.value
         val url = s.url ?: return
         _state.update { it.copy(videoId = null) } // force a full reload with fresh stream URLs
-        play(url, s.preview)
+        play(url, s.preview, rememberCurrent = false)
     }
 
     fun selectQuality(option: QualityOption) {

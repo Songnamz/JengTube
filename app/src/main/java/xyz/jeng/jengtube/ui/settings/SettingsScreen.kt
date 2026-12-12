@@ -89,6 +89,9 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
             SwitchItem("Background play", "Keep playing with the screen off or in another app", settings.backgroundPlay) {
                 scope.launch { container.settings.setBackgroundPlay(it) }
             }
+            SwitchItem("Autoplay", "Play the next video from \"Up next\" when one finishes", settings.autoplay) {
+                scope.launch { container.settings.setAutoplay(it) }
+            }
             SwitchItem("Picture-in-picture", "Shrink the video to a floating window when you press Home", settings.autoPip) {
                 scope.launch { container.settings.setAutoPip(it) }
             }
