@@ -128,43 +128,67 @@ class Updater(private val context: Context) {
         _state.value = UpdateState.Failed(message, info)
     }
 
-    private fun fetchLatest(): UpdateInfo? {
-        val request = Request.Builder()
-            .url("https://api.github.com/repos/$REPO/releases/latest")
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        DownloaderImpl.getInstance().client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("GitHub answered ${response.code}")
+    /**
+     * Uses github.com download links, not api.github.com: the API allows only 60 requests an
+     * hour per IP, and mobile networks share IPs, so it answered 403.
+     */
+    private fun fetchLatest(): UpdateInfo? =
+        try {
+            fetchManifest()
+        } catch (e: Exception) {
+            null
+        } ?: fetchFromRedirect()
+
+    /** update.json, published by CI next to each APK. */
+    private fun fetchManifest(): UpdateInfo? {
+        get("https://github.com/$REPO/releases/latest/download/update.json").use { response ->
+            if (!response.isSuccessful) return null
             val json = JSONObject(response.body.string())
-            val tag = json.optString("tag_name")
-            val versionCode = tag.removePrefix("build-").toIntOrNull() ?: return null
-            val assets = json.optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                val name = asset.optString("name")
-                if (name.endsWith(".apk")) {
-                    return UpdateInfo(
-                        versionCode = versionCode,
-                        versionName = json.optString("name").removePrefix("JengTube ").ifBlank { tag },
-                        apkUrl = asset.getString("browser_download_url"),
-                        sizeBytes = asset.optLong("size", -1),
-                        notes = json.optString("body").lineSequence()
-                            .filterNot { it.startsWith("Install:") || it.startsWith("Built from") }
-                            .joinToString("\n").trim(),
-                    )
-                }
-            }
-            return null
+            val versionCode = json.optInt("versionCode", -1).takeIf { it > 0 } ?: return null
+            return UpdateInfo(
+                versionCode = versionCode,
+                versionName = json.optString("versionName").ifBlank { "build $versionCode" },
+                apkUrl = json.getString("apkUrl"),
+                sizeBytes = json.optLong("size", -1),
+                notes = json.optString("notes").trim(),
+            )
         }
+    }
+
+    /** Fallback for releases without update.json: /releases/latest redirects to /releases/tag/build-N. */
+    private fun fetchFromRedirect(): UpdateInfo? {
+        get("https://github.com/$REPO/releases/latest").use { response ->
+            if (!response.isSuccessful) throw IllegalStateException(httpProblem(response.code))
+            val tag = response.request.url.pathSegments.lastOrNull().orEmpty()
+            val versionCode = tag.removePrefix("build-").toIntOrNull() ?: return null
+            val versionName = "0.1.$versionCode"
+            return UpdateInfo(
+                versionCode = versionCode,
+                versionName = versionName,
+                apkUrl = "https://github.com/$REPO/releases/download/$tag/JengTube-$versionName.apk",
+                sizeBytes = -1,
+                notes = "",
+            )
+        }
+    }
+
+    private fun get(url: String): okhttp3.Response =
+        DownloaderImpl.getInstance().client.newCall(
+            Request.Builder().url(url).header("User-Agent", "JengTube/$currentVersionCode (Android)").build()
+        ).execute()
+
+    private fun httpProblem(code: Int): String = when (code) {
+        403, 429 -> "GitHub is limiting requests from this network right now. Try again in a while."
+        404 -> "No release found on GitHub."
+        else -> "GitHub answered $code"
     }
 
     private suspend fun downloadApk(info: UpdateInfo): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "JengTube-${info.versionCode}.apk")
-        val request = Request.Builder().url(info.apkUrl).build()
-        DownloaderImpl.getInstance().client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Download failed (${response.code})")
+        get(info.apkUrl).use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Download failed: " + httpProblem(response.code))
             val body = response.body
             val total = body.contentLength().takeIf { it > 0 } ?: info.sizeBytes
             body.byteStream().use { input ->
