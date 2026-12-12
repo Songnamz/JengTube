@@ -41,6 +41,12 @@ class MainActivity : ComponentActivity() {
             appContainer.account.onConsentResult(result.data)
         }
 
+    // System account picker (choose or add a Google account).
+    private val accountPicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) appContainer.account.onAccountPicked(result.data)
+        }
+
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
@@ -88,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
         askNotificationPermission()
         appContainer.account.launcher = { request -> googleConsent.launch(request) }
+        appContainer.account.pickerLauncher = { intent -> accountPicker.launch(intent) }
         if (savedInstanceState == null) {
             handleIntent(intent)
             appContainer.updater.check(silent = true)

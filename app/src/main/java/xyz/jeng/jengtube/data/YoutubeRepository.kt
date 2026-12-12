@@ -49,6 +49,59 @@ class YoutubeRepository {
         FeedPage(more.items.toVideoItems(), more.nextPage)
     }
 
+    data class ChannelPage(
+        val id: String,
+        val url: String,
+        val name: String,
+        val avatarUrl: String?,
+        val bannerUrl: String?,
+        val subscriberCount: Long,
+        val description: String,
+        val videos: List<VideoItem>,
+        val videosTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?,
+        val nextPage: Page?,
+    )
+
+    /** A channel's header and its newest videos (the Videos tab: no Shorts, no lives). */
+    suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
+        val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(service, url)
+        val avatar = info.avatars.best(240)
+        AvatarCache.put(info.url, avatar)
+        AvatarCache.put(url, avatar)
+        val tab = info.tabs.firstOrNull {
+            it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS)
+        }
+        val tabInfo = tab?.let {
+            runCatching { org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(service, it) }.getOrNull()
+        }
+        ChannelPage(
+            id = info.id,
+            url = info.url,
+            name = info.name.orEmpty(),
+            avatarUrl = avatar,
+            bannerUrl = info.banners.best(),
+            subscriberCount = info.subscriberCount,
+            description = info.description.orEmpty(),
+            videos = tabInfo?.relatedItems.orEmpty().toVideoItems().withChannel(info.name.orEmpty(), info.url, avatar),
+            videosTab = tab,
+            nextPage = tabInfo?.nextPage,
+        )
+    }
+
+    suspend fun channelMore(page: ChannelPage, next: Page): FeedPage = withContext(Dispatchers.IO) {
+        val tab = page.videosTab ?: return@withContext FeedPage(emptyList(), null)
+        val more = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(service, tab, next)
+        FeedPage(more.items.toVideoItems().withChannel(page.name, page.url, page.avatarUrl), more.nextPage)
+    }
+
+    private fun List<VideoItem>.withChannel(name: String, url: String, avatar: String?) = map {
+        it.copy(
+            channelName = it.channelName.ifEmpty { name },
+            channelUrl = it.channelUrl ?: url,
+            channelAvatarUrl = it.channelAvatarUrl ?: avatar,
+        )
+    }
+
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank()) emptyList() else service.suggestionExtractor.suggestionList(query)
     }

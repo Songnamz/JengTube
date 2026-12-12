@@ -103,8 +103,9 @@ fun SubscriptionsScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSet
 
     Scaffold(topBar = { MainTopBar(onSearch, onSettings) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (account is AccountState.SignedIn) {
-                SubscriptionFeed(container, onPlay)
+            val signedIn = account as? AccountState.SignedIn
+            if (signedIn != null) {
+                SubscriptionFeed(container, signedIn.email, onPlay)
             } else {
                 SignInPrompt(
                     title = "Your subscriptions",
@@ -117,8 +118,9 @@ fun SubscriptionsScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSet
 }
 
 @Composable
-private fun SubscriptionFeed(container: AppContainer, onPlay: (VideoItem) -> Unit) {
-    val vm = viewModel { SubscriptionsViewModel(container) }
+private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (VideoItem) -> Unit) {
+    // One feed per account, so switching accounts shows the right subscriptions.
+    val vm = viewModel(key = "subscriptions-$email") { SubscriptionsViewModel(container) }
     LaunchedEffect(Unit) { vm.ensureLoaded() }
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {

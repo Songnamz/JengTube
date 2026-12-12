@@ -30,6 +30,8 @@ class SettingsRepository(private val context: Context) {
         val autoplay = booleanPreferencesKey("autoplay")
         val googleSignedIn = booleanPreferencesKey("google_signed_in")
         val uploadsChecked = booleanPreferencesKey("uploads_checked")
+        val googleAccounts = stringPreferencesKey("google_accounts")
+        val googleCurrent = stringPreferencesKey("google_current")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -44,6 +46,14 @@ class SettingsRepository(private val context: Context) {
     /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
     suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
     suspend fun setGoogleSignedIn(value: Boolean) = context.dataStore.edit { it[Keys.googleSignedIn] = value }
+
+    /** Signed-in Google accounts as JSON ([{email, name, avatar}]), and the active one's email. */
+    suspend fun googleAccountsJson(): String? = context.dataStore.data.first()[Keys.googleAccounts]
+    suspend fun setGoogleAccountsJson(value: String) = context.dataStore.edit { it[Keys.googleAccounts] = value }
+    suspend fun googleCurrent(): String? = context.dataStore.data.first()[Keys.googleCurrent]
+    suspend fun setGoogleCurrent(value: String?) = context.dataStore.edit {
+        if (value == null) it.remove(Keys.googleCurrent) else it[Keys.googleCurrent] = value
+    }
 
     /** The first new-uploads check has run (it records existing videos without notifying). */
     suspend fun uploadsChecked(): Boolean = context.dataStore.data.first()[Keys.uploadsChecked] ?: false

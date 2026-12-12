@@ -82,6 +82,7 @@ fun LibraryScreen(
     onOpenPlaylist: (id: String, title: String) -> Unit,
     onShowHistory: () -> Unit,
     onShowPlaylists: () -> Unit,
+    onOpenChannel: (url: String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -91,9 +92,13 @@ fun LibraryScreen(
     val accountState by container.account.state.collectAsStateWithLifecycle()
     val signedIn = accountState is AccountState.SignedIn
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-    LaunchedEffect(signedIn) {
+    val email = (accountState as? AccountState.SignedIn)?.email
+    LaunchedEffect(signedIn, email) {
         playlists = if (signedIn) runCatching { container.account.api.myPlaylists() }.getOrDefault(emptyList()) else emptyList()
     }
+
+    var accountSheet by remember { mutableStateOf(false) }
+    if (accountSheet) AccountSheet(onDismiss = { accountSheet = false })
 
     Scaffold(
         topBar = {
@@ -119,10 +124,24 @@ fun LibraryScreen(
                         Column(Modifier.padding(start = 16.dp)) {
                             Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "Signed in with Google",
+                                email ?: "Signed in with Google",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileChip("Switch account") { accountSheet = true }
+                        val channelId = profile.channelId
+                        if (channelId != null) {
+                            ProfileChip("View channel") { onOpenChannel("https://www.youtube.com/channel/$channelId") }
                         }
                     }
                 }
@@ -244,6 +263,66 @@ private fun LibraryRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable(onClick = onClick),
     )
+}
+
+@Composable
+private fun ProfileChip(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Surface2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** Accounts: switch, add another, or sign out of the active one. */
+@Composable
+private fun AccountSheet(onDismiss: () -> Unit) {
+    val account = LocalContext.current.appContainer.account
+    val accounts by account.accounts.collectAsStateWithLifecycle()
+    val state by account.state.collectAsStateWithLifecycle()
+    val current = (state as? AccountState.SignedIn)?.email ?: account.currentEmail
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text("Accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            accounts.forEach { saved ->
+                ListItem(
+                    headlineContent = { Text(saved.name ?: saved.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { if (saved.name != null) Text(saved.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(saved.avatarUrl, size = 40, name = saved.name ?: saved.email) },
+                    trailingContent = {
+                        if (saved.email == current) Icon(androidx.compose.material.icons.Icons.Filled.Check, "Current account")
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        onDismiss()
+                        account.switchTo(saved.email)
+                    },
+                )
+            }
+            ListItem(
+                headlineContent = { Text("Add account") },
+                leadingContent = { Icon(androidx.compose.material.icons.Icons.Filled.PersonAdd, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    account.addAccount()
+                },
+            )
+            ListItem(
+                headlineContent = { Text(if (current != null) "Sign out of $current" else "Sign out") },
+                leadingContent = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Logout, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    account.signOut()
+                },
+            )
+        }
+    }
 }
 
 /** A playlist in the sideways row: thumbnail with the video count on top, title, subtitle. */

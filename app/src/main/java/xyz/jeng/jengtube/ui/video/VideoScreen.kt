@@ -75,7 +75,7 @@ import xyz.jeng.jengtube.ui.theme.Background
 import xyz.jeng.jengtube.ui.theme.Surface2
 
 @Composable
-fun VideoScreen(controller: PlaybackController, state: PlaybackUiState) {
+fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenChannel: (String) -> Unit = {}) {
     val activity = LocalActivity.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -124,7 +124,7 @@ fun VideoScreen(controller: PlaybackController, state: PlaybackUiState) {
             onCollapse = collapse,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
         )
-        VideoDetailsList(controller, state)
+        VideoDetailsList(controller, state, onOpenChannel)
     }
 }
 
@@ -140,7 +140,7 @@ private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {
 }
 
 @Composable
-private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiState) {
+private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiState, onOpenChannel: (String) -> Unit) {
     val accountState = rememberVideoAccountState(state.videoId, state.details?.channelUrl)
     val accountActions = rememberVideoAccountActions(accountState)
     val requireSignIn = rememberRequireSignIn()
@@ -199,7 +199,10 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
 
         item {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = details.channelUrl != null) { details.channelUrl?.let(onOpenChannel) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(details.channelAvatarUrl, size = 40, name = details.channelName)

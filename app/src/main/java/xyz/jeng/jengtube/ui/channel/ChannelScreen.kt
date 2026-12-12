@@ -1,0 +1,201 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package xyz.jeng.jengtube.ui.channel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.account.AccountState
+import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.YoutubeRepository
+import xyz.jeng.jengtube.ui.account.AccountErrorDialog
+import xyz.jeng.jengtube.ui.account.VideoAccountState
+import xyz.jeng.jengtube.ui.account.rememberVideoAccountActions
+import xyz.jeng.jengtube.ui.components.Avatar
+import xyz.jeng.jengtube.ui.components.LoadingBox
+import xyz.jeng.jengtube.ui.components.MessageBox
+import xyz.jeng.jengtube.ui.components.VideoRow
+import xyz.jeng.jengtube.ui.theme.Surface2
+
+@Composable
+fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val repo = container.youtube
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf<YoutubeRepository.ChannelPage?>(null) }
+    var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+    var next by remember { mutableStateOf<org.schabi.newpipe.extractor.Page?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
+
+    // Subscribe button (signed in with Google).
+    val account by container.account.state.collectAsStateWithLifecycle()
+    val subState = remember(url) { VideoAccountState() }
+    val actions = rememberVideoAccountActions(subState)
+
+    LaunchedEffect(url) {
+        runCatching { repo.channel(url) }
+            .onSuccess {
+                page = it
+                videos = it.videos
+                next = it.nextPage
+            }
+            .onFailure { error = it.message ?: it.javaClass.simpleName }
+    }
+    LaunchedEffect(page?.id, account is AccountState.SignedIn) {
+        val id = page?.id ?: return@LaunchedEffect
+        if (account is AccountState.SignedIn) {
+            runCatching { subState.subscriptionId = container.account.api.subscriptionId(id) }
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(nearEnd, next) {
+        val current = page ?: return@LaunchedEffect
+        val nextPage = next ?: return@LaunchedEffect
+        if (!nearEnd || loadingMore) return@LaunchedEffect
+        loadingMore = true
+        scope.launch {
+            runCatching { repo.channelMore(current, nextPage) }.onSuccess { more ->
+                val known = videos.map { it.id }.toSet()
+                videos = videos + more.items.filter { it.id !in known }
+                next = more.nextPage
+            }.onFailure { next = null }
+            loadingMore = false
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(page?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+    ) { padding ->
+        val modifier = Modifier.fillMaxSize().padding(padding)
+        val channel = page
+        when {
+            error != null -> MessageBox("Couldn't open this channel", error, modifier = modifier)
+            channel == null -> LoadingBox(modifier)
+            else -> LazyColumn(modifier, state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (channel.bannerUrl != null) {
+                    item {
+                        AsyncImage(
+                            channel.bannerUrl, null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 4f).background(Surface2),
+                        )
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(channel.avatarUrl, size = 72, name = channel.name)
+                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                            Text(channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (channel.subscriberCount >= 0) {
+                                Text(
+                                    Format.subscribers(channel.subscriberCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    val subscribed = subState.subscriptionId != null
+                    Button(
+                        onClick = { actions.toggleSubscribe("https://www.youtube.com/channel/${channel.id}") },
+                        enabled = !subState.busy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (subscribed) Surface2 else Color.White,
+                            contentColor = if (subscribed) Color.White else Color.Black,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
+                    ) { Text(if (subscribed) "Subscribed" else "Subscribe") }
+                }
+                if (channel.description.isNotBlank()) {
+                    item {
+                        Text(
+                            channel.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (aboutOpen) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { aboutOpen = !aboutOpen }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+                item {
+                    Text("Videos", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
+                }
+                if (videos.isEmpty()) {
+                    item { MessageBox("No videos", null, modifier = Modifier.fillMaxWidth().padding(32.dp)) }
+                }
+                items(videos, key = { it.id }) { item -> VideoRow(item) { onPlay(item) } }
+                if (loadingMore) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.height(28.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    AccountErrorDialog()
+}

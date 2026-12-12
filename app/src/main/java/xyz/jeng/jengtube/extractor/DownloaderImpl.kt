@@ -49,6 +49,9 @@ class DownloaderImpl private constructor(val client: OkHttpClient) : Downloader(
             val created = DownloaderImpl(
                 OkHttpClient.Builder()
                     .readTimeout(30, TimeUnit.SECONDS)
+                    // OkHttp allows only 5 parallel requests per host by default; Home loads 8 mixes
+                    // and the subscription feed many playlists from the same hosts at once.
+                    .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
                     .build()
             )
             instance = created

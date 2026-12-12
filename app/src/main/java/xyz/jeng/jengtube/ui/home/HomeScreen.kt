@@ -44,6 +44,8 @@ import xyz.jeng.jengtube.ui.components.MainTopBar
 import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoCard
 
+private const val SAVED_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.youtube
     val categories = repo.homeCategories
@@ -84,19 +86,39 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             loading = false
             return
         }
-        if (refresh) refreshing = true else loading = true
+        if (refresh) refreshing = true
         error = null
         viewModelScope.launch {
+            // Show the feed saved last time right away, then load a fresh one.
+            var showingSaved = false
+            var savedAge = Long.MAX_VALUE
+            if (!refresh) {
+                val saved = container.homeCache.read(category.kioskId)
+                if (saved != null && saved.items.isNotEmpty() && selected == category) {
+                    items = saved.items
+                    note = saved.note
+                    loading = false
+                    showingSaved = true
+                    savedAge = System.currentTimeMillis() - saved.savedAt
+                } else if (selected == category) {
+                    items = emptyList()
+                    loading = true
+                }
+            }
             try {
                 val (list, message) = if (category.kioskId == YoutubeRepository.FOR_YOU) forYou() else repo.kiosk(category.kioskId).items to null
-                cache[category.kioskId] = list to message
-                if (selected == category) {
+                container.homeCache.write(category.kioskId, list, message)
+                // A recent saved feed stays on screen (no jump while you scroll); the fresh one
+                // shows on pull-to-refresh or next launch. An old one is replaced right away.
+                val replace = !showingSaved || savedAge > SAVED_FEED_MAX_AGE_MS
+                cache[category.kioskId] = if (replace) list to message else items to note
+                if (selected == category && replace) {
                     items = list
                     note = message
                 }
             } catch (e: Exception) {
                 val message = e.message ?: e.javaClass.simpleName
-                if (selected == category) error = message
+                if (selected == category && !showingSaved) error = message
                 container.errorLog.insert(
                     ErrorLogEntry(
                         time = System.currentTimeMillis(),

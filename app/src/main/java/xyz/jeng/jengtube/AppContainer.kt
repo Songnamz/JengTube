@@ -10,6 +10,7 @@ class AppContainer(context: Context) {
     val database: AppDatabase = AppDatabase.create(context)
     val settings = SettingsRepository(context)
     val youtube = YoutubeRepository()
+    val homeCache = xyz.jeng.jengtube.data.HomeCache(context.filesDir)
     val errorLog = database.errorLogDao()
     val watchHistory = database.watchHistoryDao()
     val searchHistory = database.searchHistoryDao()

@@ -60,6 +60,7 @@ import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
 import xyz.jeng.jengtube.ui.library.HistoryScreen
 import xyz.jeng.jengtube.ui.library.PlaylistsScreen
+import xyz.jeng.jengtube.ui.channel.ChannelScreen
 import android.net.Uri
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -215,6 +216,7 @@ private fun MainUi(
                         onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
                         onShowHistory = { nav.navigate("history") },
                         onShowPlaylists = { nav.navigate("playlists") },
+                        onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
                         onSearch = openSearch,
                         onSettings = openSettings,
                     )
@@ -229,6 +231,16 @@ private fun MainUi(
                     PlaylistScreen(
                         playlistId = entry.arguments?.getString("id").orEmpty(),
                         title = entry.arguments?.getString("title").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                        onPlay = play,
+                    )
+                }
+                composable(
+                    "channel?url={url}",
+                    arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    ChannelScreen(
+                        url = entry.arguments?.getString("url").orEmpty(),
                         onBack = { nav.popBackStack() },
                         onPlay = play,
                     )
@@ -253,7 +265,13 @@ private fun MainUi(
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            VideoScreen(playback, state)
+            VideoScreen(
+                playback, state,
+                onOpenChannel = { url ->
+                    playback.setExpanded(false)
+                    nav.navigate("channel?url=" + Uri.encode(url))
+                },
+            )
         }
     }
 }
