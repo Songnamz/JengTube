@@ -3,57 +3,81 @@
 package xyz.jeng.jengtube.ui.library
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.account.AccountState
+import xyz.jeng.jengtube.account.Playlist
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
+import xyz.jeng.jengtube.ui.account.AccountErrorDialog
 import xyz.jeng.jengtube.ui.components.MessageBox
+import xyz.jeng.jengtube.ui.components.Thumbnail
 import xyz.jeng.jengtube.ui.components.VideoRow
 
+/** How many history videos the sideways row shows before "Show all". */
+private const val HISTORY_ROW_MAX = 20
+
+/**
+ * Library: History as a sideways row (with "Show all" for the full list), then Liked videos
+ * and your playlists when signed in with Google.
+ */
 @Composable
 fun LibraryScreen(
     onPlay: (WatchHistoryEntry) -> Unit,
     onOpenPlaylist: (id: String, title: String) -> Unit,
+    onShowHistory: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val container = LocalContext.current.appContainer
     val historyFlow = remember { container.watchHistory.all() }
     val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val scope = rememberCoroutineScope()
     val accountState by container.account.state.collectAsStateWithLifecycle()
-    val signedIn = accountState is xyz.jeng.jengtube.account.AccountState.SignedIn
-    var playlists by remember { mutableStateOf<List<xyz.jeng.jengtube.account.Playlist>>(emptyList()) }
+    val signedIn = accountState is AccountState.SignedIn
+    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     LaunchedEffect(signedIn) {
         playlists = if (signedIn) runCatching { container.account.api.myPlaylists() }.getOrDefault(emptyList()) else emptyList()
     }
@@ -63,58 +87,148 @@ fun LibraryScreen(
             TopAppBar(
                 title = { Text("Library") },
                 actions = {
-                    if (history.isNotEmpty()) {
-                        IconButton(onClick = { scope.launch { container.watchHistory.clear() } }) {
-                            Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear history")
-                        }
-                    }
                     IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
                     IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
                 },
             )
         },
     ) { padding ->
-        run {
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 4.dp)) {
-                if (signedIn) {
-                    item {
-                        androidx.compose.material3.ListItem(
-                            headlineContent = { Text("Liked videos") },
-                            leadingContent = { Icon(Icons.Outlined.ThumbUp, null) },
-                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                            modifier = Modifier.clickable { onOpenPlaylist(LIKED, "Liked videos") },
-                        )
-                    }
-                    items(playlists, key = { "pl-" + it.id }) { playlist ->
-                        androidx.compose.material3.ListItem(
-                            headlineContent = { Text(playlist.title, maxLines = 1) },
-                            supportingContent = { Text("${playlist.count} videos") },
-                            leadingContent = { Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null) },
-                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                            modifier = Modifier.clickable { onOpenPlaylist(playlist.id, playlist.title) },
-                        )
-                    }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 16.dp)) {
+            // --- History ---
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (history.isNotEmpty()) TextButton(onClick = onShowHistory) { Text("Show all") }
                 }
+            }
+            item {
                 if (history.isEmpty()) {
-                    item {
-                        MessageBox(
-                            "No watch history yet",
-                            "Videos you watch show up here, and continue where you left off.",
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        )
+                    Text(
+                        "Videos you watch show up here, and continue where you left off.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(history.take(HISTORY_ROW_MAX), key = { it.videoId }) { entry ->
+                            HistoryCard(entry) { onPlay(entry) }
+                        }
                     }
                 }
-                if (history.isNotEmpty()) item {
+            }
+
+            // --- Liked videos and playlists ---
+            if (signedIn) {
+                item {
                     Text(
-                        "History",
+                        "Playlists",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
                     )
                 }
+                item {
+                    LibraryRow(Icons.Outlined.ThumbUp, "Liked videos", null) { onOpenPlaylist(LIKED, "Liked videos") }
+                }
+                items(playlists, key = { "pl-" + it.id }) { playlist ->
+                    LibraryRow(Icons.AutoMirrored.Outlined.PlaylistPlay, playlist.title, "${playlist.count} videos") {
+                        onOpenPlaylist(playlist.id, playlist.title)
+                    }
+                }
+            } else {
+                item {
+                    LibraryRow(
+                        Icons.Outlined.AccountCircle,
+                        "Sign in with Google",
+                        "See your liked videos and playlists here",
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) { container.account.signIn() }
+                }
+            }
+        }
+    }
+    AccountErrorDialog()
+}
+
+@Composable
+private fun HistoryCard(entry: WatchHistoryEntry, onClick: () -> Unit) {
+    Column(Modifier.width(168.dp).clickable(onClick = onClick)) {
+        Thumbnail(
+            entry.thumbnailUrl,
+            entry.durationSeconds,
+            false,
+            Modifier.fillMaxWidth(),
+            progress = if (entry.durationSeconds > 0) entry.positionMs / (entry.durationSeconds * 1000f) else null,
+            corner = 10,
+        )
+        Text(
+            entry.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            entry.channelName,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LibraryRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        leadingContent = { Icon(icon, null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = modifier.clickable(onClick = onClick),
+    )
+}
+
+/** The full watch history, opened from "Show all". */
+@Composable
+fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val historyFlow = remember { container.watchHistory.all() }
+    val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val scope = rememberCoroutineScope()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("History") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    if (history.isNotEmpty()) {
+                        IconButton(onClick = { scope.launch { container.watchHistory.clear() } }) {
+                            Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear history")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (history.isEmpty()) {
+            MessageBox("No watch history", null, modifier = Modifier.fillMaxSize().padding(padding))
+        } else {
+            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 4.dp)) {
                 items(history, key = { it.videoId }) { entry ->
-                    val progress = if (entry.durationSeconds > 0) {
-                        entry.positionMs / (entry.durationSeconds * 1000f)
-                    } else null
                     VideoRow(
                         title = entry.title,
                         channel = entry.channelName,
@@ -123,7 +237,7 @@ fun LibraryScreen(
                         durationSeconds = entry.durationSeconds,
                         isLive = false,
                         onClick = { onPlay(entry) },
-                        progress = progress,
+                        progress = if (entry.durationSeconds > 0) entry.positionMs / (entry.durationSeconds * 1000f) else null,
                         trailing = {
                             IconButton(onClick = { scope.launch { container.watchHistory.delete(entry.videoId) } }) {
                                 Icon(Icons.Outlined.Close, contentDescription = "Remove")

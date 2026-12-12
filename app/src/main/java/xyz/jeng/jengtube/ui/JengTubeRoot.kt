@@ -46,6 +46,7 @@ import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.shorts.ShortsScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
+import xyz.jeng.jengtube.ui.library.HistoryScreen
 import android.net.Uri
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -169,6 +170,7 @@ private fun MainUi(
                     LibraryScreen(
                         onPlay = { entry -> playback.play(entry.url, entry.toPreview()) },
                         onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
+                        onShowHistory = { nav.navigate("history") },
                         onSearch = openSearch,
                         onSettings = openSettings,
                     )
@@ -186,6 +188,9 @@ private fun MainUi(
                         onBack = { nav.popBackStack() },
                         onPlay = play,
                     )
+                }
+                composable("history") {
+                    HistoryScreen(onBack = { nav.popBackStack() }, onPlay = { entry -> playback.play(entry.url, entry.toPreview()) })
                 }
                 composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onPlay = play) }
                 composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onErrorLog = { nav.navigate("errors") }) }
