@@ -28,6 +28,7 @@ class SettingsRepository(private val context: Context) {
         val background = booleanPreferencesKey("background_play")
         val autoPip = booleanPreferencesKey("auto_pip")
         val autoplay = booleanPreferencesKey("autoplay")
+        val googleSignedIn = booleanPreferencesKey("google_signed_in")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -38,6 +39,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBackgroundPlay(value: Boolean) = context.dataStore.edit { it[Keys.background] = value }
     suspend fun setAutoPip(value: Boolean) = context.dataStore.edit { it[Keys.autoPip] = value }
     suspend fun setAutoplay(value: Boolean) = context.dataStore.edit { it[Keys.autoplay] = value }
+
+    /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
+    suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
+    suspend fun setGoogleSignedIn(value: Boolean) = context.dataStore.edit { it[Keys.googleSignedIn] = value }
 
     private fun Preferences.toSettings() = AppSettings(
         defaultQuality = this[Keys.quality] ?: "720p",

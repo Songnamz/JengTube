@@ -35,6 +35,12 @@ class MainActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
     private var settings = AppSettings()
 
+    // Google's account picker / consent screen for signing in.
+    private val googleConsent =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            appContainer.account.onConsentResult(result.data)
+        }
+
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
@@ -81,9 +87,11 @@ class MainActivity : ComponentActivity() {
         playback.web.player.addListener(pipListener)
 
         askNotificationPermission()
+        appContainer.account.launcher = { request -> googleConsent.launch(request) }
         if (savedInstanceState == null) {
             handleIntent(intent)
             appContainer.updater.check(silent = true)
+            appContainer.account.restore()
         }
     }
 

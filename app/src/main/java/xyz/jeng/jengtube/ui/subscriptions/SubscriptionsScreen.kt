@@ -1,21 +1,171 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package xyz.jeng.jengtube.ui.subscriptions
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.AppContainer
+import xyz.jeng.jengtube.account.AccountState
+import xyz.jeng.jengtube.account.Channel
+import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.ui.account.SignInPrompt
+import xyz.jeng.jengtube.ui.components.Avatar
+import xyz.jeng.jengtube.ui.components.LoadingBox
 import xyz.jeng.jengtube.ui.components.MainTopBar
 import xyz.jeng.jengtube.ui.components.MessageBox
+import xyz.jeng.jengtube.ui.components.VideoCard
+
+class SubscriptionsViewModel(private val container: AppContainer) : ViewModel() {
+    var channels by mutableStateOf<List<Channel>>(emptyList())
+        private set
+    var feed by mutableStateOf<List<VideoItem>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    /** Show only this channel's videos (tap its avatar); null = all. */
+    var selected by mutableStateOf<String?>(null)
+        private set
+    private var loaded = false
+
+    fun ensureLoaded() {
+        if (!loaded) load(refresh = false)
+    }
+
+    fun refresh() = load(refresh = true)
+
+    fun select(channelId: String?) {
+        selected = if (selected == channelId) null else channelId
+    }
+
+    private fun load(refresh: Boolean) {
+        if (loading || refreshing) return
+        if (refresh) refreshing = true else loading = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val api = container.account.api
+                val subs = api.subscriptions()
+                channels = subs
+                feed = api.feed(subs)
+                loaded = true
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            } finally {
+                loading = false
+                refreshing = false
+            }
+        }
+    }
+}
 
 @Composable
-fun SubscriptionsScreen(onSearch: () -> Unit, onSettings: () -> Unit) {
+fun SubscriptionsScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
+    val container = LocalContext.current.appContainer
+    val account by container.account.state.collectAsStateWithLifecycle()
+
     Scaffold(topBar = { MainTopBar(onSearch, onSettings) }) { padding ->
-        MessageBox(
-            "Subscriptions are coming",
-            "Google sign-in arrives in a later update. Your subscriptions, playlists and liked " +
-                "videos will sync here, with the newest videos from your channels first.",
-            modifier = Modifier.fillMaxSize().padding(padding),
-        )
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (account is AccountState.SignedIn) {
+                SubscriptionFeed(container, onPlay)
+            } else {
+                SignInPrompt(
+                    title = "Your subscriptions",
+                    body = "Sign in with Google to see the newest videos from channels you subscribe to. " +
+                        "Shorts and live streams are left out.",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionFeed(container: AppContainer, onPlay: (VideoItem) -> Unit) {
+    val vm = viewModel { SubscriptionsViewModel(container) }
+    LaunchedEffect(Unit) { vm.ensureLoaded() }
+
+    PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (vm.channels.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(vm.channels, key = { it.id }) { channel ->
+                            val selected = vm.selected == channel.id
+                            Column(
+                                Modifier
+                                    .width(64.dp)
+                                    .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .clickable { vm.select(channel.id) }
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Avatar(channel.avatarUrl, size = 52, name = channel.title)
+                                Text(
+                                    channel.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val shown = vm.selected?.let { id -> vm.feed.filter { it.channelUrl?.endsWith(id) == true } } ?: vm.feed
+            when {
+                vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
+                vm.error != null -> item {
+                    Box(Modifier.fillParentMaxSize()) {
+                        MessageBox("Couldn't load subscriptions", vm.error, actionLabel = "Retry", onAction = vm::refresh)
+                    }
+                }
+                shown.isEmpty() -> item {
+                    Box(Modifier.fillParentMaxSize()) { MessageBox("No videos yet", "Pull down to refresh.") }
+                }
+                else -> items(shown, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+            }
+        }
     }
 }

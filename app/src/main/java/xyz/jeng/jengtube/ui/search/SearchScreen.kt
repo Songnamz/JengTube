@@ -29,9 +29,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -180,28 +182,38 @@ fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 title = {
-                    TextField(
+                    // Compact pill (a TextField here is 56dp tall with the app bar's 22sp title text).
+                    BasicTextField(
                         value = vm.query,
                         onValueChange = vm::onQueryChange,
-                        placeholder = { Text("Search YouTube") },
                         singleLine = true,
-                        shape = RoundedCornerShape(24.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Surface2,
-                            unfocusedContainerColor = Surface2,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        trailingIcon = {
-                            if (vm.query.isNotEmpty()) {
-                                IconButton(onClick = { vm.onQueryChange(""); focus.requestFocus() }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.submit() }),
+                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp).height(40.dp).focusRequester(focus),
+                        decorationBox = { inner ->
+                            Row(
+                                Modifier.fillMaxSize().background(Surface2, RoundedCornerShape(20.dp)).padding(start = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    if (vm.query.isEmpty()) {
+                                        Text(
+                                            "Search YouTube",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    inner()
+                                }
+                                if (vm.query.isNotEmpty()) {
+                                    IconButton(onClick = { vm.onQueryChange(""); focus.requestFocus() }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Clear", modifier = Modifier.size(20.dp))
+                                    }
                                 }
                             }
                         },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.submit() }),
-                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
                     )
                 },
             )

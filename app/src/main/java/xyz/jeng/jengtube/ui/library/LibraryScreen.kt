@@ -2,6 +2,13 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -34,11 +41,22 @@ import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoRow
 
 @Composable
-fun LibraryScreen(onPlay: (WatchHistoryEntry) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
+fun LibraryScreen(
+    onPlay: (WatchHistoryEntry) -> Unit,
+    onOpenPlaylist: (id: String, title: String) -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val container = LocalContext.current.appContainer
     val historyFlow = remember { container.watchHistory.all() }
     val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val accountState by container.account.state.collectAsStateWithLifecycle()
+    val signedIn = accountState is xyz.jeng.jengtube.account.AccountState.SignedIn
+    var playlists by remember { mutableStateOf<List<xyz.jeng.jengtube.account.Playlist>>(emptyList()) }
+    LaunchedEffect(signedIn) {
+        playlists = if (signedIn) runCatching { container.account.api.myPlaylists() }.getOrDefault(emptyList()) else emptyList()
+    }
 
     Scaffold(
         topBar = {
@@ -56,15 +74,37 @@ fun LibraryScreen(onPlay: (WatchHistoryEntry) -> Unit, onSearch: () -> Unit, onS
             )
         },
     ) { padding ->
-        if (history.isEmpty()) {
-            MessageBox(
-                "No watch history yet",
-                "Videos you watch show up here, and continue where you left off.",
-                modifier = Modifier.fillMaxSize().padding(padding),
-            )
-        } else {
+        run {
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 4.dp)) {
-                item {
+                if (signedIn) {
+                    item {
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text("Liked videos") },
+                            leadingContent = { Icon(Icons.Outlined.ThumbUp, null) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            modifier = Modifier.clickable { onOpenPlaylist(LIKED, "Liked videos") },
+                        )
+                    }
+                    items(playlists, key = { "pl-" + it.id }) { playlist ->
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text(playlist.title, maxLines = 1) },
+                            supportingContent = { Text("${playlist.count} videos") },
+                            leadingContent = { Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            modifier = Modifier.clickable { onOpenPlaylist(playlist.id, playlist.title) },
+                        )
+                    }
+                }
+                if (history.isEmpty()) {
+                    item {
+                        MessageBox(
+                            "No watch history yet",
+                            "Videos you watch show up here, and continue where you left off.",
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        )
+                    }
+                }
+                if (history.isNotEmpty()) item {
                     Text(
                         "History",
                         style = MaterialTheme.typography.titleMedium,

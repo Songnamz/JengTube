@@ -53,6 +53,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +78,12 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
 
     /** Its own looping player, separate from the main one (no notification, no background play). */
     val player: ExoPlayer = ExoPlayer.Builder(context)
+        // Start as soon as half a second is buffered: Shorts should feel instant.
+        .setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(5_000, 20_000, 500, 1_000)
+                .build()
+        )
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             /* handleAudioFocus = */ true,
@@ -97,7 +105,8 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
     private val queries = mutableListOf<String>()
     private val nextPages = mutableMapOf<String, Page?>()
     private var loadingMore = false
-    private val infoCache = mutableMapOf<String, StreamInfo>()
+    private val infoCache = java.util.concurrent.ConcurrentHashMap<String, StreamInfo>()
+    private val prefetching = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var playJob: Job? = null
 
     init {
@@ -118,14 +127,15 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
                 queries += topics.map { "$it #shorts" }
                 queries += "#shorts"
                 nextPages.clear()
+                // All searches at once instead of one after another.
+                val pages = kotlinx.coroutines.coroutineScope {
+                    queries.map { q -> async { q to runCatching { repo.shorts(q) }.getOrNull() } }.awaitAll()
+                }
                 val found = mutableListOf<VideoItem>()
-                for (q in queries) {
-                    try {
-                        val page = repo.shorts(q)
-                        found += page.items
-                        nextPages[q] = page.nextPage
-                    } catch (_: Exception) {
-                    }
+                for ((q, page) in pages) {
+                    if (page == null) continue
+                    found += page.items
+                    nextPages[q] = page.nextPage
                 }
                 val feed = found.distinctBy { it.id }.shuffled()
                 if (feed.isEmpty()) error = "Couldn't find Shorts right now. Pull down... or tap retry."
@@ -172,10 +182,11 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
         playJob?.cancel()
         player.stop()
         player.clearMediaItems()
+        prefetchAround(index)
         playJob = viewModelScope.launch {
             try {
                 val info = infoCache[item.id] ?: repo.streamInfo(item.url).also { infoCache[item.id] = it }
-                val quality = StreamSelector.defaultQuality(StreamSelector.qualityOptions(info), "720p")
+                val quality = StreamSelector.defaultQuality(StreamSelector.qualityOptions(info), "480p")
                 val source = withContext(Dispatchers.IO) {
                     MediaSourceBuilder.build(
                         info, quality?.stream, StreamSelector.bestAudio(info), emptyList(),
@@ -192,12 +203,20 @@ class ShortsViewModel(private val container: AppContainer, context: Context) : V
                 if (currentId == item.id) currentFailed = true
                 log(item.url, e)
             }
-            items.getOrNull(index + 1)?.let { next ->
-                if (next.id !in infoCache) {
-                    try {
-                        infoCache[next.id] = repo.streamInfo(next.url)
-                    } catch (_: Exception) {
-                    }
+        }
+    }
+
+    /** Looks up the next few Shorts' streams in the background, so swiping to them is instant. */
+    private fun prefetchAround(index: Int) {
+        for (offset in 1..3) {
+            val next = items.getOrNull(index + offset) ?: break
+            if (next.id in infoCache || !prefetching.add(next.id)) continue
+            viewModelScope.launch {
+                try {
+                    infoCache[next.id] = repo.streamInfo(next.url)
+                } catch (_: Exception) {
+                } finally {
+                    prefetching.remove(next.id)
                 }
             }
         }
@@ -350,7 +369,7 @@ private fun ShortInfo(item: VideoItem, modifier: Modifier) {
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(item.channelAvatarUrl, size = 32)
+            Avatar(item.channelAvatarUrl, size = 32, name = item.channelName)
             Spacer(Modifier.width(8.dp))
             Text(item.channelName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

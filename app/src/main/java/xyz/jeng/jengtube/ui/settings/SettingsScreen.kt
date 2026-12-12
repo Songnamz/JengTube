@@ -128,6 +128,30 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
             )
 
             HorizontalDivider()
+            SectionTitle("Account")
+            val account by container.account.state.collectAsStateWithLifecycle()
+            when (val a = account) {
+                is xyz.jeng.jengtube.account.AccountState.SignedIn -> {
+                    ListItem(
+                        headlineContent = { Text(a.profile?.name ?: "Signed in with Google") },
+                        supportingContent = { Text("Subscriptions, likes and playlists are on") },
+                        leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(a.profile?.avatarUrl, size = 40, name = a.profile?.name) },
+                    )
+                    ListItem(
+                        headlineContent = { Text("Sign out") },
+                        modifier = Modifier.clickable { container.account.signOut() },
+                    )
+                }
+                xyz.jeng.jengtube.account.AccountState.Working -> ListItem(headlineContent = { Text("Signing in…") })
+                else -> ListItem(
+                    headlineContent = { Text("Sign in with Google") },
+                    supportingContent = { Text("For your subscriptions, liking videos and saving to playlists") },
+                    modifier = Modifier.clickable { container.account.signIn() },
+                )
+            }
+            xyz.jeng.jengtube.ui.account.AccountErrorDialog()
+
+            HorizontalDivider()
             SectionTitle("Troubleshooting")
             ListItem(
                 headlineContent = { Text("Error log") },

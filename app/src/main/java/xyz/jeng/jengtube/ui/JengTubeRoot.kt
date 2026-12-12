@@ -45,6 +45,10 @@ import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.shorts.ShortsScreen
+import xyz.jeng.jengtube.ui.library.PlaylistScreen
+import android.net.Uri
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import xyz.jeng.jengtube.ui.library.LibraryScreen
 import xyz.jeng.jengtube.ui.search.SearchScreen
 import xyz.jeng.jengtube.ui.settings.ErrorLogScreen
@@ -160,12 +164,27 @@ private fun MainUi(
             ) {
                 composable("home") { HomeScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
                 composable("shorts") { ShortsScreen() }
-                composable("subscriptions") { SubscriptionsScreen(onSearch = openSearch, onSettings = openSettings) }
+                composable("subscriptions") { SubscriptionsScreen(onPlay = play, onSearch = openSearch, onSettings = openSettings) }
                 composable("library") {
                     LibraryScreen(
                         onPlay = { entry -> playback.play(entry.url, entry.toPreview()) },
+                        onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
                         onSearch = openSearch,
                         onSettings = openSettings,
+                    )
+                }
+                composable(
+                    "playlist/{id}?title={title}",
+                    arguments = listOf(
+                        navArgument("id") { type = NavType.StringType },
+                        navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) { entry ->
+                    PlaylistScreen(
+                        playlistId = entry.arguments?.getString("id").orEmpty(),
+                        title = entry.arguments?.getString("title").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                        onPlay = play,
                     )
                 }
                 composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onPlay = play) }

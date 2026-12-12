@@ -78,17 +78,36 @@ fun Thumbnail(
     }
 }
 
+/** Channel picture; without one, the channel's first letter on a colour picked from its name. */
 @Composable
-fun Avatar(url: String?, size: Int = 36) {
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(Surface2),
+fun Avatar(url: String?, size: Int = 36, name: String? = null) {
+    val letter = name?.trim()?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
+    val palette = listOf(
+        Color(0xFFE53935), Color(0xFF8E24AA), Color(0xFF3949AB), Color(0xFF039BE5),
+        Color(0xFF00897B), Color(0xFF7CB342), Color(0xFFFB8C00), Color(0xFF6D4C41),
     )
+    val tint = if (name.isNullOrBlank()) Surface2 else palette[(name.hashCode() and 0x7fffffff) % palette.size]
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(tint),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (letter != null) {
+            Text(
+                letter.toString(),
+                color = Color.White,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontSize = (size * 0.45f).sp,
+            )
+        }
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }
 
 /** Big card used in feeds: full-width thumbnail, avatar, title and meta line. */
@@ -102,7 +121,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
     ) {
         Thumbnail(item.thumbnailUrl, item.durationSeconds, item.isLive, Modifier.fillMaxWidth(), corner = 0)
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.Top) {
-            Avatar(item.channelAvatarUrl)
+            Avatar(item.channelAvatarUrl, name = item.channelName)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(

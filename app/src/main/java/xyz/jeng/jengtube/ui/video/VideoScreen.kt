@@ -1,5 +1,19 @@
 package xyz.jeng.jengtube.ui.video
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.ui.graphics.Color
+import xyz.jeng.jengtube.account.Rating
+import xyz.jeng.jengtube.ui.account.AccountErrorDialog
+import xyz.jeng.jengtube.ui.account.SaveToPlaylistSheet
+import xyz.jeng.jengtube.ui.account.rememberRequireSignIn
+import xyz.jeng.jengtube.ui.account.rememberVideoAccountActions
+import xyz.jeng.jengtube.ui.account.rememberVideoAccountState
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -127,6 +141,12 @@ private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {
 
 @Composable
 private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiState) {
+    val accountState = rememberVideoAccountState(state.videoId, state.details?.channelUrl)
+    val accountActions = rememberVideoAccountActions(accountState)
+    val requireSignIn = rememberRequireSignIn()
+    var saveSheet by remember { mutableStateOf(false) }
+    if (saveSheet && state.videoId != null) SaveToPlaylistSheet(state.videoId!!) { saveSheet = false }
+    AccountErrorDialog()
     val context = LocalContext.current
     val details = state.details
     var descriptionOpen by remember(state.videoId) { mutableStateOf(false) }
@@ -182,7 +202,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(details.channelAvatarUrl, size = 40)
+                Avatar(details.channelAvatarUrl, size = 40, name = details.channelName)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(details.channelName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -194,17 +214,52 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                         )
                     }
                 }
+                val subscribed = accountState.subscriptionId != null
+                androidx.compose.material3.Button(
+                    onClick = { accountActions.toggleSubscribe(details.channelUrl) },
+                    enabled = !accountState.busy,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = if (subscribed) Surface2 else Color.White,
+                        contentColor = if (subscribed) Color.White else Color.Black,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(36.dp),
+                ) { Text(if (subscribed) "Subscribed" else "Subscribe", style = MaterialTheme.typography.labelLarge) }
             }
         }
 
         item {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (details.likeCount >= 0) {
-                    Pill(icon = { Icon(Icons.Outlined.ThumbUp, null, Modifier.size(18.dp)) }, text = Format.compactNumber(details.likeCount))
-                }
+                val videoId = state.videoId
+                val liked = accountState.rating == Rating.LIKE
+                val likes = if (details.likeCount >= 0) details.likeCount + (if (liked) 1 else 0) else -1
+                Pill(
+                    icon = { Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like", Modifier.size(18.dp)) },
+                    text = if (likes >= 0) Format.compactNumber(likes) else "Like",
+                    onClick = { if (videoId != null) accountActions.rate(videoId, Rating.LIKE) },
+                )
+                Pill(
+                    icon = {
+                        Icon(
+                            if (accountState.rating == Rating.DISLIKE) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                            "Dislike",
+                            Modifier.size(18.dp),
+                        )
+                    },
+                    text = "",
+                    onClick = { if (videoId != null) accountActions.rate(videoId, Rating.DISLIKE) },
+                )
+                Pill(
+                    icon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(18.dp)) },
+                    text = "Save",
+                    onClick = { requireSignIn("save to playlists") { saveSheet = true } },
+                )
                 Pill(
                     icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
                     text = "Share",
@@ -267,7 +322,7 @@ private fun Pill(icon: @Composable () -> Unit, text: String, onClick: (() -> Uni
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon()
-        Text(text, fontSize = 14.sp)
+        if (text.isNotEmpty()) Text(text, fontSize = 14.sp)
     }
 }
 

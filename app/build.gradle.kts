@@ -117,6 +117,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
+    // Google sign-in (AuthorizationClient) for the YouTube Data API: likes, playlists, subscriptions.
+    implementation(libs.play.services.auth)
     implementation(libs.rxjava)
     implementation(libs.rxandroid)
     implementation(libs.kotlinx.coroutines.android)
