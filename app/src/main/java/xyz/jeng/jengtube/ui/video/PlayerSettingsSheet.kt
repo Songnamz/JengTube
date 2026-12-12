@@ -49,6 +49,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp).verticalScroll(rememberScrollState())) {
             when (page) {
                 Page.Main -> {
+    if (!state.isWeb) {
                     ListItem(
                         headlineContent = { Text("Quality") },
                         supportingContent = { Text(state.selectedQuality?.label ?: "Auto") },
@@ -56,6 +57,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         colors = itemColors,
                         modifier = Modifier.clickable { page = Page.Quality },
                     )
+    }
                     ListItem(
                         headlineContent = { Text("Playback speed") },
                         supportingContent = { Text(speedLabel(state.speed)) },
@@ -63,6 +65,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         colors = itemColors,
                         modifier = Modifier.clickable { page = Page.Speed },
                     )
+    if (!state.isWeb) {
                     ListItem(
                         headlineContent = { Text("Captions") },
                         supportingContent = {
@@ -72,6 +75,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         colors = itemColors,
                         modifier = Modifier.clickable(enabled = state.captions.isNotEmpty()) { page = Page.Captions },
                     )
+    }
                     ListItem(
                         headlineContent = { Text("Loop video") },
                         supportingContent = { Text(if (state.loop) "On: this video repeats" else "Off") },
@@ -80,6 +84,18 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         colors = itemColors,
                         modifier = Modifier.clickable { controller.setLoop(!state.loop) },
                     )
+    if (state.isWeb) {
+                    ListItem(
+                        headlineContent = { Text("Try native player") },
+                        supportingContent = { Text("Play this video with JengTube's own player again") },
+                        leadingContent = { Icon(Icons.Outlined.Language, null) },
+                        colors = itemColors,
+                        modifier = Modifier.clickable {
+                            controller.tryNative()
+                            onDismiss()
+                        },
+                    )
+    } else {
                     ListItem(
                         headlineContent = { Text("Play with web player") },
                         supportingContent = { Text("Use YouTube's own player for this video from now on") },
@@ -90,6 +106,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                             onDismiss()
                         },
                     )
+    }
                 }
                 Page.Quality -> state.qualities.forEach { option ->
                     Choice(option.label, option == state.selectedQuality) {

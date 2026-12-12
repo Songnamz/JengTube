@@ -18,6 +18,7 @@ ytm-promoted-video-renderer, ytm-companion-ad-renderer, ad-slot-renderer, ytm-ad
 ytm-paid-content-overlay-renderer, .ytp-ad-overlay-container, .ytp-ad-image-overlay,
 ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2,
 ytm-reel-item-renderer, a[href^="/shorts"], .fullscreen-icon, .ytp-fullscreen-button,
+.ytp-settings-button, .player-settings-icon, button[aria-label="Settings"], ytm-player-settings-icon,
 ytm-engagement-panel, .watch-below-the-player, ytm-single-column-watch-next-results-renderer
 { display: none !important; }
 html, body { background: #000 !important; overflow: hidden !important; }

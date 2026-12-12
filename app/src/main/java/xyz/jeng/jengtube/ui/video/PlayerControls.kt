@@ -383,8 +383,11 @@ private fun WebPlayerBox(
     modifier: Modifier,
 ) {
     val progress = rememberPlayerProgress(controller.web.player)
+    var showWebSettings by remember { mutableStateOf(false) }
+    if (showWebSettings) PlayerSettingsSheet(controller, state) { showWebSettings = false }
+    val minimize = { if (fullscreen) onToggleFullscreen() else onCollapse() }
     // The video itself is drawn by WebPlayerHost over this slot; the overlay rides along on top.
-    WebPlayerSlot(WebSlots.PAGE, modifier.background(Color.Black)) {
+    WebPlayerSlot(WebSlots.PAGE, modifier.background(Color.Black), onSwipeDown = minimize) {
         if (progress.buffering && !progress.isPlaying && progress.duration == 0L) {
             AsyncImage(
                 model = state.thumbnailUrl,
@@ -404,6 +407,17 @@ private fun WebPlayerBox(
                 .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
         ) {
             Icon(Icons.Outlined.KeyboardArrowDown, "Minimize", tint = Color.White)
+        }
+        // JengTube's own settings (YouTube's gear is hidden: its menu doesn't work in the app).
+        IconButton(
+            onClick = { showWebSettings = true },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(36.dp)
+                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+        ) {
+            Icon(Icons.Outlined.Settings, "Settings", tint = Color.White)
         }
     }
 }
