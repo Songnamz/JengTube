@@ -1,0 +1,119 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+// GitHub Actions sets GITHUB_RUN_NUMBER, so every CI build gets a higher versionCode
+// and installs over the previous one.
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val releaseKeystore = System.getenv("JENGTUBE_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
+android {
+    namespace = "xyz.jeng.jengtube"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "xyz.jeng.jengtube"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = ciRunNumber
+        versionName = "0.1.$ciRunNumber"
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("JENGTUBE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("JENGTUBE_KEY_ALIAS")
+                keyPassword = System.getenv("JENGTUBE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Shrinking is off: NewPipeExtractor and Rhino rely on reflection.
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
+        encoding = "utf-8"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+        // Media3 marks much of its API @UnstableApi; we use it on purpose.
+        disable += "UnsafeOptInUsageError"
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/README.md",
+                "META-INF/CHANGES",
+                "META-INF/COPYRIGHT",
+                "META-INF/DEPENDENCIES",
+                "META-INF/{AL2.0,LGPL2.1}",
+            )
+        }
+    }
+}
+
+ksp {
+    arg("room.generateKotlin", "true")
+}
+
+dependencies {
+    coreLibraryDesugaring(libs.desugar)
+
+    implementation(libs.newpipe.extractor)
+    implementation(libs.newpipe.nanojson)
+
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.dash)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.session)
+    implementation(libs.media3.ui)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material.icons.extended)
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.webkit)
+
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.okhttp)
+    implementation(libs.rxjava)
+    implementation(libs.rxandroid)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.guava)
+}

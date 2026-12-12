@@ -1,0 +1,291 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package xyz.jeng.jengtube.ui.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NorthWest
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.schabi.newpipe.extractor.Page
+import xyz.jeng.jengtube.AppContainer
+import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.db.SearchHistoryEntry
+import xyz.jeng.jengtube.ui.components.LoadingBox
+import xyz.jeng.jengtube.ui.components.MessageBox
+import xyz.jeng.jengtube.ui.components.VideoCard
+import xyz.jeng.jengtube.ui.theme.Surface2
+
+class SearchViewModel(private val container: AppContainer) : ViewModel() {
+    private val repo = container.youtube
+
+    var query by mutableStateOf("")
+        private set
+    var submitted by mutableStateOf<String?>(null)
+        private set
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    var results by mutableStateOf<List<VideoItem>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var corrected by mutableStateOf<String?>(null)
+        private set
+
+    private var nextPage: Page? = null
+    private var suggestJob: Job? = null
+    private var searchJob: Job? = null
+
+    val history = container.searchHistory.recent()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun onQueryChange(value: String) {
+        query = value
+        submitted = null
+        suggestJob?.cancel()
+        if (value.isBlank()) {
+            suggestions = emptyList()
+            return
+        }
+        suggestJob = viewModelScope.launch {
+            delay(250)
+            suggestions = try {
+                repo.suggestions(value)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+
+    fun submit(value: String = query) {
+        val q = value.trim()
+        if (q.isEmpty()) return
+        query = q
+        submitted = q
+        suggestJob?.cancel()
+        searchJob?.cancel()
+        loading = true
+        error = null
+        results = emptyList()
+        nextPage = null
+        corrected = null
+        searchJob = viewModelScope.launch {
+            container.searchHistory.add(SearchHistoryEntry(q, System.currentTimeMillis()))
+            try {
+                val page = repo.search(q)
+                results = page.items
+                nextPage = page.nextPage
+                corrected = page.correctedQuery
+                // Shorts filtering can empty the first page; fetch more right away.
+                if (results.size < 6) loadMore()
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun loadMore() {
+        val q = submitted ?: return
+        val page = nextPage ?: return
+        if (loadingMore) return
+        loadingMore = true
+        viewModelScope.launch {
+            try {
+                val more = repo.searchMore(q, page)
+                val known = results.map { it.id }.toSet()
+                results = results + more.items.filterNot { it.id in known }
+                nextPage = more.nextPage
+            } catch (_: Exception) {
+                nextPage = null
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+
+    fun deleteHistory(q: String) = viewModelScope.launch { container.searchHistory.delete(q) }
+}
+
+@Composable
+fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val vm = viewModel { SearchViewModel(container) }
+    val history by vm.history.collectAsStateWithLifecycle()
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(Unit) { if (vm.submitted == null) focus.requestFocus() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                },
+                title = {
+                    TextField(
+                        value = vm.query,
+                        onValueChange = vm::onQueryChange,
+                        placeholder = { Text("Search YouTube") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Surface2,
+                            unfocusedContainerColor = Surface2,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        trailingIcon = {
+                            if (vm.query.isNotEmpty()) {
+                                IconButton(onClick = { vm.onQueryChange(""); focus.requestFocus() }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.submit() }),
+                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
+                    )
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (vm.submitted == null) {
+                val entries: List<Pair<String, Boolean>> =
+                    if (vm.query.isBlank()) history.map { it.query to true }
+                    else vm.suggestions.map { it to false }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(entries, key = { it.first + it.second }) { (text, fromHistory) ->
+                        SuggestionRow(
+                            text = text,
+                            fromHistory = fromHistory,
+                            onClick = { keyboard?.hide(); vm.submit(text) },
+                            onFill = { vm.onQueryChange(text) },
+                            onDelete = { vm.deleteHistory(text) },
+                        )
+                    }
+                }
+            } else {
+                when {
+                    vm.loading -> LoadingBox()
+                    vm.error != null -> MessageBox("Search failed", vm.error, "Retry", { vm.submit() })
+                    vm.results.isEmpty() -> MessageBox("No results", "Try different words.")
+                    else -> ResultsList(vm, onPlay)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultsList(vm: SearchViewModel, onPlay: (VideoItem) -> Unit) {
+    val listState = rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(nearEnd) { if (nearEnd) vm.loadMore() }
+
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 4.dp)) {
+        vm.corrected?.let { fixed ->
+            item {
+                Text(
+                    "Showing results for \"$fixed\"",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        items(vm.results, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+        if (vm.loadingMore) {
+            item { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionRow(
+    text: String,
+    fromHistory: Boolean,
+    onClick: () -> Unit,
+    onFill: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (fromHistory) Icons.Outlined.History else Icons.Outlined.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(text, modifier = Modifier.weight(1f).padding(vertical = 14.dp), maxLines = 1)
+        if (fromHistory) {
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Close, contentDescription = "Remove") }
+        }
+        IconButton(onClick = onFill) { Icon(Icons.Outlined.NorthWest, contentDescription = "Fill in") }
+    }
+}
+

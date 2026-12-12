@@ -1,0 +1,22 @@
+package xyz.jeng.jengtube
+
+import android.content.Context
+import xyz.jeng.jengtube.data.YoutubeRepository
+import xyz.jeng.jengtube.data.db.AppDatabase
+import xyz.jeng.jengtube.data.settings.SettingsRepository
+
+/** Tiny manual dependency container: one instance of each shared object for the whole app. */
+class AppContainer(context: Context) {
+    val database: AppDatabase = AppDatabase.create(context)
+    val settings = SettingsRepository(context)
+    val youtube = YoutubeRepository()
+    val errorLog = database.errorLogDao()
+    val watchHistory = database.watchHistoryDao()
+    val searchHistory = database.searchHistoryDao()
+    val playback = xyz.jeng.jengtube.player.PlaybackController(
+        context.applicationContext, youtube, settings, watchHistory, errorLog,
+    )
+}
+
+val Context.appContainer: AppContainer
+    get() = (applicationContext as JengTubeApp).container

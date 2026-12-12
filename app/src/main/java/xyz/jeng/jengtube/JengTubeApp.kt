@@ -1,0 +1,48 @@
+package xyz.jeng.jengtube
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+import xyz.jeng.jengtube.extractor.DownloaderImpl
+import xyz.jeng.jengtube.extractor.potoken.PoTokenProviderImpl
+import java.util.Locale
+
+class JengTubeApp : Application(), SingletonImageLoader.Factory {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+
+        val downloader = DownloaderImpl.init()
+        val locale = Locale.getDefault()
+        val country = locale.country.takeIf { it.length == 2 } ?: "TH"
+        NewPipe.init(downloader, Localization.fromLocale(locale), ContentCountry(country))
+        // YouTube requires BotGuard integrity tokens; this generates them in a hidden WebView.
+        YoutubeStreamExtractor.setPoTokenProvider(PoTokenProviderImpl)
+
+        container = AppContainer(this)
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { DownloaderImpl.getInstance().client }))
+            }
+            .crossfade(true)
+            .build()
+
+    companion object {
+        lateinit var instance: JengTubeApp
+            private set
+    }
+}

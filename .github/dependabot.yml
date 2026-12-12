@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    groups:
+      # NewPipeExtractor gets its own PR so playback fixes are never stuck behind other updates.
+      newpipe:
+        patterns: ["com.github.TeamNewPipe*"]
+      androidx:
+        patterns: ["androidx.*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

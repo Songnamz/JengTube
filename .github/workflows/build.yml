@@ -1,0 +1,91 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GRADLE_VERSION: "9.9.4"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Restore signing key
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "JENGTUBE_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret is not set: building an UNSIGNED APK that cannot be installed. See SETUP.md."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APK
+        env:
+          JENGTUBE_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          JENGTUBE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          JENGTUBE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          # Turn Kotlin/Java/Gradle errors into annotations so they show on the run's summary page.
+          grep -E "^e: |error:|What went wrong|Could not resolve|Execution failed|Unresolved reference" build.log \
+            | head -n 60 | while IFS= read -r line; do echo "::error::${line}"; done || true
+
+      - name: Collect APK
+        id: apk
+        run: |
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          NAME="JengTube-${VERSION}.apk"
+          [ "${{ steps.keystore.outputs.signed }}" != "true" ] && NAME="JengTube-${VERSION}-unsigned.apk"
+          mkdir -p dist && cp "$SRC" "dist/$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: dist/*.apk
+
+      - name: Publish GitHub Release
+        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: JengTube ${{ steps.apk.outputs.version }}
+          body: |
+            Install: open this page on your phone and tap **${{ steps.apk.outputs.name }}** below.
+            Built from ${{ github.sha }}.
+          files: dist/*.apk
+          make_latest: true

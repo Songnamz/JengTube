@@ -1,0 +1,173 @@
+package xyz.jeng.jengtube.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.ui.theme.JengRed
+import xyz.jeng.jengtube.ui.theme.Surface2
+
+@Composable
+fun Thumbnail(
+    url: String?,
+    durationSeconds: Long,
+    isLive: Boolean,
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    corner: Int = 12,
+) {
+    Box(
+        modifier
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(corner.dp))
+            .background(Surface2)
+    ) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        val badge = if (isLive) "LIVE" else Format.duration(durationSeconds)
+        if (badge.isNotEmpty()) {
+            Text(
+                badge,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(if (isLive) JengRed else Color.Black.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
+        if (progress != null && progress > 0f) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.3f)))
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(JengRed))
+            }
+        }
+    }
+}
+
+@Composable
+fun Avatar(url: String?, size: Int = 36) {
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(Surface2),
+    )
+}
+
+/** Big card used in feeds: full-width thumbnail, avatar, title and meta line. */
+@Composable
+fun VideoCard(item: VideoItem, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(bottom = 16.dp)
+    ) {
+        Thumbnail(item.thumbnailUrl, item.durationSeconds, item.isLive, Modifier.fillMaxWidth(), corner = 0)
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.Top) {
+            Avatar(item.channelAvatarUrl)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    Format.metaLine(item.channelName, Format.views(item.viewCount), item.uploadedText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Compact row card used for related videos and history. */
+@Composable
+fun VideoRow(
+    title: String,
+    channel: String,
+    meta: String?,
+    thumbnailUrl: String?,
+    durationSeconds: Long,
+    isLive: Boolean,
+    onClick: () -> Unit,
+    progress: Float? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Thumbnail(thumbnailUrl, durationSeconds, isLive, Modifier.width(168.dp), progress = progress, corner = 8)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                Format.metaLine(channel, meta),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun VideoRow(item: VideoItem, onClick: () -> Unit) = VideoRow(
+    title = item.title,
+    channel = item.channelName,
+    meta = Format.metaLine(Format.views(item.viewCount), item.uploadedText),
+    thumbnailUrl = item.thumbnailUrl,
+    durationSeconds = item.durationSeconds,
+    isLive = item.isLive,
+    onClick = onClick,
+)

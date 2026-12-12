@@ -1,0 +1,247 @@
+package xyz.jeng.jengtube.ui.video
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.player.PlaybackController
+import xyz.jeng.jengtube.player.PlaybackUiState
+import xyz.jeng.jengtube.ui.components.Avatar
+import xyz.jeng.jengtube.ui.components.LoadingBox
+import xyz.jeng.jengtube.ui.components.VideoRow
+import xyz.jeng.jengtube.ui.theme.Background
+import xyz.jeng.jengtube.ui.theme.Surface2
+
+@Composable
+fun VideoScreen(controller: PlaybackController, state: PlaybackUiState) {
+    val activity = LocalActivity.current
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    fun setFullscreen(on: Boolean) {
+        activity?.requestedOrientation = if (on) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    val collapse = {
+        if (landscape) setFullscreen(false)
+        controller.setExpanded(false)
+    }
+
+    BackHandler { if (landscape) setFullscreen(false) else collapse() }
+
+    // Hide system bars in landscape, restore orientation when leaving the video screen.
+    DisposableEffect(landscape, activity) {
+        activity?.let { setSystemBarsHidden(it, landscape) }
+        onDispose { activity?.let { setSystemBarsHidden(it, false) } }
+    }
+    DisposableEffect(activity) {
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+
+    if (landscape) {
+        PlayerBox(
+            controller = controller,
+            state = state,
+            fullscreen = true,
+            onToggleFullscreen = { setFullscreen(false) },
+            onCollapse = collapse,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+        PlayerBox(
+            controller = controller,
+            state = state,
+            fullscreen = false,
+            onToggleFullscreen = { setFullscreen(true) },
+            onCollapse = collapse,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+        )
+        VideoDetailsList(controller, state)
+    }
+}
+
+private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {
+    val window = activity.window
+    val insets = WindowCompat.getInsetsController(window, window.decorView)
+    if (hidden) {
+        insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insets.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+        insets.show(WindowInsetsCompat.Type.systemBars())
+    }
+}
+
+@Composable
+private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiState) {
+    val context = LocalContext.current
+    val details = state.details
+    var descriptionOpen by remember(state.videoId) { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { descriptionOpen = !descriptionOpen }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .animateContentSize()
+            ) {
+                Text(
+                    state.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (descriptionOpen) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (details != null) {
+                    Text(
+                        Format.metaLine(Format.views(details.viewCount), details.uploadedText, if (descriptionOpen) null else "...more"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+
+        if (details == null) {
+            item { LoadingBox(Modifier.fillMaxWidth().padding(32.dp)) }
+            return@LazyColumn
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(details.channelAvatarUrl, size = 40)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(details.channelName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (details.subscriberCount >= 0) {
+                        Text(
+                            Format.subscribers(details.subscriberCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (details.likeCount >= 0) {
+                    Pill(icon = { Icon(Icons.Outlined.ThumbUp, null, Modifier.size(18.dp)) }, text = Format.compactNumber(details.likeCount))
+                }
+                Pill(
+                    icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
+                    text = "Share",
+                    onClick = {
+                        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.url)
+                        context.startActivity(Intent.createChooser(share, "Share video"))
+                    },
+                )
+            }
+        }
+
+        if (descriptionOpen && details.description.isNotBlank()) {
+            item {
+                Text(
+                    details.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .background(Surface2, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                )
+            }
+        }
+
+        if (details.related.isNotEmpty()) {
+            item {
+                Text(
+                    "Up next",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp),
+                )
+            }
+            items(details.related, key = { "rel-" + it.id }) { item ->
+                VideoRow(item) { controller.play(item.url, item) }
+            }
+        }
+        item { Spacer(Modifier.navigationBarsPadding()) }
+    }
+}
+
+@Composable
+private fun Pill(icon: @Composable () -> Unit, text: String, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .background(Surface2, RoundedCornerShape(50))
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon()
+        Text(text, fontSize = 14.sp)
+    }
+}
+

@@ -1,0 +1,345 @@
+package xyz.jeng.jengtube.ui.video
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.delay
+import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.player.PlaybackController
+import xyz.jeng.jengtube.player.PlaybackUiState
+import xyz.jeng.jengtube.ui.theme.JengRed
+
+/**
+ * The full player: picture plus YouTube-style gestures.
+ * Tap = show/hide controls, double-tap left/right = -/+10 s, long-press = 2x while held,
+ * swipe down = collapse to the mini player.
+ */
+@Composable
+fun PlayerBox(
+    controller: PlaybackController,
+    state: PlaybackUiState,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val player = controller.player
+    val progress = rememberPlayerProgress(player)
+    var controlsVisible by remember { mutableStateOf(true) }
+    var seekFlash by remember { mutableIntStateOf(0) } // -1 back, +1 forward
+    var seekFlashKey by remember { mutableIntStateOf(0) }
+    var fastForwarding by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    val collapseThreshold = with(LocalDensity.current) { 96.dp.toPx() }
+
+    LaunchedEffect(controlsVisible, progress.isPlaying, seekFlashKey) {
+        if (controlsVisible && progress.isPlaying) {
+            delay(3_000)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(seekFlashKey) {
+        if (seekFlash != 0) {
+            delay(700)
+            seekFlash = 0
+        }
+    }
+
+    Box(
+        modifier
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onDoubleTap = { offset ->
+                        if (offset.x < size.width / 2f) {
+                            player.seekBack()
+                            seekFlash = -1
+                        } else {
+                            player.seekForward()
+                            seekFlash = 1
+                        }
+                        seekFlashKey++
+                    },
+                    onLongPress = {
+                        if (player.isPlaying) {
+                            fastForwarding = true
+                            controller.setTemporarySpeed(2f)
+                        }
+                    },
+                    onPress = {
+                        tryAwaitRelease()
+                        if (fastForwarding) {
+                            fastForwarding = false
+                            controller.setTemporarySpeed(null)
+                        }
+                    },
+                )
+            }
+            .pointerInput(fullscreen) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = {
+                        if (total > collapseThreshold) {
+                            if (fullscreen) onToggleFullscreen() else onCollapse()
+                        } else if (total < -collapseThreshold && !fullscreen) {
+                            onToggleFullscreen()
+                        }
+                    },
+                ) { _, dragAmount -> total += dragAmount }
+            }
+    ) {
+        PlayerSurface(player, Modifier.fillMaxSize())
+
+        // While extracting, show the thumbnail so the screen isn't empty.
+        if (state.loading || (state.error != null && progress.duration == 0L)) {
+            AsyncImage(
+                model = state.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        }
+
+        if (state.error != null) {
+            ErrorOverlay(state.error, onRetry = controller::retry)
+            return@Box
+        }
+
+        if (state.loading || (progress.buffering && !controlsVisible)) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(48.dp))
+        }
+
+        // Double-tap feedback
+        if (seekFlash != 0) {
+            Text(
+                if (seekFlash < 0) "« 10s" else "10s »",
+                color = Color.White,
+                fontSize = 16.sp,
+                modifier = Modifier
+                    .align(if (seekFlash < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 48.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+
+        // Long-press 2x feedback
+        if (fastForwarding) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("2x", color = Color.White, fontSize = 14.sp)
+                Icon(Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible && !fastForwarding && !state.loading,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ControlsLayer(
+                controller = controller,
+                progress = progress,
+                fullscreen = fullscreen,
+                onToggleFullscreen = onToggleFullscreen,
+                onCollapse = onCollapse,
+                onSettings = { showSettings = true },
+                onInteract = { seekFlashKey++ },
+            )
+        }
+    }
+
+    if (showSettings) {
+        PlayerSettingsSheet(controller, state) { showSettings = false }
+    }
+}
+
+@Composable
+private fun ControlsLayer(
+    controller: PlaybackController,
+    progress: PlayerProgress,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onCollapse: () -> Unit,
+    onSettings: () -> Unit,
+    onInteract: () -> Unit,
+) {
+    val player = controller.player
+    var dragging by remember { mutableStateOf<Float?>(null) }
+
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) {
+        Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (fullscreen) onToggleFullscreen() else onCollapse() }) {
+                Icon(Icons.Outlined.KeyboardArrowDown, "Minimize", tint = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = Color.White) }
+        }
+
+        Row(
+            Modifier.align(Alignment.Center),
+            horizontalArrangement = Arrangement.spacedBy(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { player.seekBack(); onInteract() }) {
+                Icon(Icons.Outlined.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+            IconButton(
+                onClick = {
+                    when {
+                        progress.ended -> { player.seekTo(0); player.play() }
+                        player.playWhenReady -> player.pause()
+                        else -> player.play()
+                    }
+                    onInteract()
+                },
+                modifier = Modifier.size(64.dp),
+            ) {
+                val icon = when {
+                    progress.ended -> Icons.Filled.Replay
+                    progress.playWhenReady -> Icons.Filled.Pause
+                    else -> Icons.Filled.PlayArrow
+                }
+                if (progress.buffering && progress.playWhenReady) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(44.dp))
+                } else {
+                    Icon(icon, "Play or pause", tint = Color.White, modifier = Modifier.size(52.dp))
+                }
+            }
+            IconButton(onClick = { player.seekForward(); onInteract() }) {
+                Icon(Icons.Outlined.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val shown = dragging?.let { (it * progress.duration).toLong() } ?: progress.position
+                Text(
+                    if (progress.duration > 0) "${Format.millis(shown)} / ${Format.millis(progress.duration)}" else "LIVE",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onToggleFullscreen) {
+                    Icon(
+                        if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                        "Fullscreen",
+                        tint = Color.White,
+                    )
+                }
+            }
+            if (progress.duration > 0) {
+                Slider(
+                    value = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f),
+                    onValueChange = { dragging = it; onInteract() },
+                    onValueChangeFinished = {
+                        dragging?.let { player.seekTo((it * progress.duration).toLong()) }
+                        dragging = null
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = JengRed,
+                        activeTrackColor = JengRed,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorOverlay(message: String, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("This video couldn't play", color = Color.White, fontSize = 16.sp)
+        Text(
+            message,
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 12.sp,
+            maxLines = 3,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onRetry) { Text("Retry") }
+            OutlinedButton(onClick = { copyText(context, message) }) { Text("Copy error", color = Color.White) }
+        }
+    }
+}
+
+private fun copyText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("JengTube error", text))
+    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+}
+

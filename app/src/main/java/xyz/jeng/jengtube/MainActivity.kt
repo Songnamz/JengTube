@@ -1,0 +1,145 @@
+package xyz.jeng.jengtube
+
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.data.settings.AppSettings
+import xyz.jeng.jengtube.data.videoIdOf
+import xyz.jeng.jengtube.ui.JengTubeRoot
+import xyz.jeng.jengtube.ui.theme.JengTubeTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val playback get() = appContainer.playback
+    private var inPip by mutableStateOf(false)
+    private var settings = AppSettings()
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
+
+    private val pipListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED)) updatePipParams()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        addOnPictureInPictureModeChangedListener { info ->
+            inPip = info.isInPictureInPictureMode
+            // The PiP window was closed with its X button: stop the audio too.
+            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playback.player.pause()
+        }
+
+        setContent {
+            JengTubeTheme { JengTubeRoot(inPictureInPicture = inPip) }
+        }
+
+        lifecycleScope.launch { appContainer.settings.settings.collect { settings = it; updatePipParams() } }
+        lifecycleScope.launch { playback.state.collect { updatePipParams() } }
+        playback.player.addListener(pipListener)
+
+        askNotificationPermission()
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent ?: return
+        val url = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value }
+            ACTION_OPEN_PLAYER -> {
+                if (playback.state.value.hasVideo) playback.setExpanded(true)
+                null
+            }
+            else -> null
+        }
+        if (url != null && videoIdOf(url) != null) playback.play(url)
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun shouldAutoPip(): Boolean {
+        val s = playback.state.value
+        return settings.autoPip && s.hasVideo && s.expanded && playback.player.isPlaying
+    }
+
+    private fun pipParams(): PictureInPictureParams {
+        val size = playback.player.videoSize
+        var ratio = if (size.width > 0 && size.height > 0) Rational(size.width, size.height) else Rational(16, 9)
+        // Android only accepts ratios between 1:2.39 and 2.39:1.
+        if (ratio.toFloat() > 2.39f) ratio = Rational(239, 100)
+        if (ratio.toFloat() < 1 / 2.39f) ratio = Rational(100, 239)
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setAutoEnterEnabled(shouldAutoPip())
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun updatePipParams() {
+        try {
+            setPictureInPictureParams(pipParams())
+        } catch (_: Exception) {
+            // Some devices disable PiP entirely.
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 12+ enters PiP automatically via setAutoEnterEnabled.
+        if (Build.VERSION.SDK_INT < 31 && shouldAutoPip()) {
+            try {
+                enterPictureInPictureMode(pipParams())
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        playback.savePosition()
+        if (!settings.backgroundPlay && !isInPictureInPictureMode && !isChangingConfigurations) {
+            playback.player.pause()
+        }
+    }
+
+    override fun onDestroy() {
+        playback.player.removeListener(pipListener)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_OPEN_PLAYER = "xyz.jeng.jengtube.OPEN_PLAYER"
+    }
+}

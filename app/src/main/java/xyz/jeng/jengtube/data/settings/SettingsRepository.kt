@@ -1,0 +1,47 @@
+package xyz.jeng.jengtube.data.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+data class AppSettings(
+    /** e.g. "720p"; the closest available resolution not above this is chosen. */
+    val defaultQuality: String = "720p",
+    val backgroundPlay: Boolean = true,
+    val autoPip: Boolean = true,
+)
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val quality = stringPreferencesKey("default_quality")
+        val background = booleanPreferencesKey("background_play")
+        val autoPip = booleanPreferencesKey("auto_pip")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun setDefaultQuality(value: String) = context.dataStore.edit { it[Keys.quality] = value }
+    suspend fun setBackgroundPlay(value: Boolean) = context.dataStore.edit { it[Keys.background] = value }
+    suspend fun setAutoPip(value: Boolean) = context.dataStore.edit { it[Keys.autoPip] = value }
+
+    private fun Preferences.toSettings() = AppSettings(
+        defaultQuality = this[Keys.quality] ?: "720p",
+        backgroundPlay = this[Keys.background] ?: true,
+        autoPip = this[Keys.autoPip] ?: true,
+    )
+
+    companion object {
+        val QUALITY_OPTIONS = listOf("144p", "240p", "360p", "480p", "720p", "1080p", "1440p", "2160p")
+    }
+}
