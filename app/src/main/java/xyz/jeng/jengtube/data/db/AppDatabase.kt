@@ -11,7 +11,18 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `fallback_videos` (`videoId` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, " +
+                "`reason` TEXT, PRIMARY KEY(`videoId`))"
+        )
+    }
+}
 
 @Entity(tableName = "search_history")
 data class SearchHistoryEntry(
@@ -40,6 +51,32 @@ data class ErrorLogEntry(
     val message: String,
     val stackTrace: String,
 )
+
+/** Videos that failed in the native player and go straight to the web player next time. */
+@Entity(tableName = "fallback_videos")
+data class FallbackVideo(
+    @PrimaryKey val videoId: String,
+    val addedAt: Long,
+    val reason: String?,
+)
+
+@Dao
+interface FallbackVideoDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM fallback_videos WHERE videoId = :videoId)")
+    suspend fun contains(videoId: String): Boolean
+
+    @Query("SELECT COUNT(*) FROM fallback_videos")
+    fun count(): Flow<Int>
+
+    @Upsert
+    suspend fun add(entry: FallbackVideo)
+
+    @Query("DELETE FROM fallback_videos WHERE videoId = :videoId")
+    suspend fun remove(videoId: String)
+
+    @Query("DELETE FROM fallback_videos")
+    suspend fun clear()
+}
 
 @Dao
 interface SearchHistoryDao {
@@ -90,18 +127,20 @@ interface ErrorLogDao {
 }
 
 @Database(
-    entities = [SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class],
-    version = 1,
+    entities = [SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun errorLogDao(): ErrorLogDao
+    abstract fun fallbackVideoDao(): FallbackVideoDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "jengtube.db")
+                .addMigrations(MIGRATION_1_2)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

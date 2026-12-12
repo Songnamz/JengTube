@@ -156,8 +156,22 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
             }
         }
 
+        if (state.isWeb) {
+            item { WebModeBanner(state.webReason, onTryNative = controller::tryNative) }
+        }
+
         if (details == null) {
-            item { LoadingBox(Modifier.fillMaxWidth().padding(32.dp)) }
+            item {
+                if (state.loading) {
+                    LoadingBox(Modifier.fillMaxWidth().padding(32.dp))
+                } else if (state.channelName.isNotEmpty()) {
+                    Text(
+                        state.channelName,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
             return@LazyColumn
         }
 
@@ -245,3 +259,27 @@ private fun Pill(icon: @Composable () -> Unit, text: String, onClick: (() -> Uni
     }
 }
 
+
+@Composable
+private fun WebModeBanner(reason: String?, onTryNative: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .background(Surface2, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Playing with web player", style = MaterialTheme.typography.labelLarge)
+            Text(
+                reason?.let { "Native player failed: $it" } ?: "This video is on your web-player list",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        androidx.compose.material3.TextButton(onClick = onTryNative) { Text("Try native") }
+    }
+}

@@ -1,0 +1,152 @@
+package xyz.jeng.jengtube.player.web
+
+/**
+ * Injected into m.youtube.com. It:
+ *  - pretends the page is always visible, so audio keeps playing with the screen off;
+ *  - hides everything but the video (header, ads, "open app" prompts, Shorts);
+ *  - skips video ads (clicks "Skip", or jumps a muted ad to its end);
+ *  - exposes window.jt.* controls and reports player state to the app every 500 ms.
+ * Safe to run more than once per page.
+ */
+internal object WebPlayerScript {
+
+    private const val CSS = """
+ytm-mobile-topbar-renderer, header.mobile-topbar-header, .mobile-topbar-header, #header-bar,
+ytm-pivot-bar-renderer, .pivot-bar, ytm-mealbar-promo-renderer, .mealbar-promo-renderer,
+ytm-upsell-dialog-renderer, ytm-statement-banner-renderer, ytm-promoted-sparkles-web-renderer,
+ytm-promoted-video-renderer, ytm-companion-ad-renderer, ad-slot-renderer, ytm-ad-slot-renderer,
+ytm-paid-content-overlay-renderer, .ytp-ad-overlay-container, .ytp-ad-image-overlay,
+ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2,
+ytm-reel-item-renderer, a[href^="/shorts"], .fullscreen-icon, .ytp-fullscreen-button,
+ytm-engagement-panel, .watch-below-the-player, ytm-single-column-watch-next-results-renderer
+{ display: none !important; }
+html, body { background: #000 !important; overflow: hidden !important; }
+#player-container-id, ytm-watch .player-container, .player-container {
+  position: fixed !important; top: 0 !important; left: 0 !important;
+  width: 100vw !important; height: 100vh !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; z-index: 2147483646 !important; background: #000 !important;
+}
+#player, .player-size, #movie_player, .html5-video-player, .html5-video-container {
+  width: 100% !important; height: 100% !important; max-height: none !important; padding: 0 !important;
+}
+video.video-stream, video.html5-main-video {
+  width: 100% !important; height: 100% !important; left: 0 !important; top: 0 !important; object-fit: contain !important;
+}
+"""
+
+    val SOURCE: String = """
+(function () {
+  if (window.__jengtube) return;
+  window.__jengtube = true;
+
+  // 1. Always "visible": stops YouTube pausing when the screen is off or the app is in the background.
+  try {
+    Object.defineProperty(Document.prototype, 'hidden', { get: function () { return false; }, configurable: true });
+    Object.defineProperty(Document.prototype, 'webkitHidden', { get: function () { return false; }, configurable: true });
+    Object.defineProperty(Document.prototype, 'visibilityState', { get: function () { return 'visible'; }, configurable: true });
+    Object.defineProperty(Document.prototype, 'webkitVisibilityState', { get: function () { return 'visible'; }, configurable: true });
+  } catch (e) {}
+  var block = function (e) { e.stopImmediatePropagation(); };
+  document.addEventListener('visibilitychange', block, true);
+  document.addEventListener('webkitvisibilitychange', block, true);
+  window.addEventListener('pagehide', block, true);
+  window.addEventListener('blur', block, true);
+
+  // 2. Player-only layout, no ads, no Shorts.
+  var css = ${'$'}{CSS_JSON};
+  function addCss() {
+    if (document.getElementById('jengtube-css')) return;
+    var s = document.createElement('style');
+    s.id = 'jengtube-css';
+    s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+  }
+  addCss();
+  document.addEventListener('DOMContentLoaded', addCss);
+
+  // 3. Controls used by the app (notification, lock screen, mini player).
+  var desiredRate = 1;
+  var userPaused = false;
+  var lastKicked = null;
+  function video() { return document.querySelector('video.html5-main-video') || document.querySelector('video'); }
+  window.jt = {
+    play: function () { userPaused = false; var v = video(); if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } },
+    pause: function () { userPaused = true; var v = video(); if (v) v.pause(); },
+    seek: function (s) { var v = video(); if (v) v.currentTime = s; },
+    speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; }
+  };
+
+  // 4. Ad skipping.
+  var inAd = false;
+  function handleAds() {
+    var player = document.querySelector('#movie_player, .html5-video-player');
+    var ad = !!player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+    var buttons = document.querySelectorAll(
+      '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ' +
+      '.ytp-ad-skip-button-container button, button[class*="skip-ad"], button[id*="skip-button"], ' +
+      '.ytp-ad-overlay-close-button');
+    for (var i = 0; i < buttons.length; i++) { try { buttons[i].click(); } catch (e) {} }
+    var v = video();
+    if (v && ad) {
+      v.muted = true;
+      if (isFinite(v.duration) && v.duration > 0 && v.currentTime < v.duration - 0.2) v.currentTime = v.duration - 0.1;
+      try { v.playbackRate = 16; } catch (e) {}
+    } else if (v && inAd) {
+      v.muted = false;
+      v.playbackRate = desiredRate;
+    }
+    inAd = ad;
+    return ad;
+  }
+
+  // 5. Report state to the app.
+  setInterval(function () {
+    addCss();
+    var ad = handleAds();
+    var v = video();
+    if (v && userPaused && !v.paused && !ad) v.pause();
+    // Start each new video once (mobile YouTube does not always autoplay).
+    if (v && !userPaused && v.paused && !v.ended && v.currentSrc && v.currentSrc !== lastKicked) {
+      lastKicked = v.currentSrc;
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }
+    if (window.JengBridge) {
+      if (v) {
+        JengBridge.onState(!!v.paused, v.currentTime || 0, isFinite(v.duration) ? v.duration : -1,
+          !!v.ended, v.readyState < 3 && !v.paused, ad, location.href);
+      } else {
+        JengBridge.onState(true, 0, -1, false, true, false, location.href);
+      }
+    }
+  }, 500);
+})();
+""".replace("\${CSS_JSON}", jsonString(CSS))
+
+    private fun jsonString(s: String): String = buildString {
+        append('"')
+        s.forEach { c ->
+            when (c) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> {}
+                else -> append(c)
+            }
+        }
+        append('"')
+    }
+
+    private val BLOCKED_HOSTS = listOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "google-analytics.com", "googletagservices.com", "adservice.google.com",
+    )
+    private val BLOCKED_PATHS = listOf(
+        "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/ad_data_204", "/generate_204?ad",
+    )
+
+    fun isBlocked(host: String?, path: String?): Boolean {
+        val h = host.orEmpty()
+        val p = path.orEmpty()
+        return BLOCKED_HOSTS.any { h == it || h.endsWith(".$it") } || BLOCKED_PATHS.any { p.startsWith(it) || p.contains(it) }
+    }
+}

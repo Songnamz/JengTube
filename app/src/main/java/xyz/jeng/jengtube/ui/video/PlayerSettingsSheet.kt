@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +69,16 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         leadingContent = { Icon(Icons.Outlined.ClosedCaption, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable(enabled = state.captions.isNotEmpty()) { page = Page.Captions },
+                    )
+                    ListItem(
+                        headlineContent = { Text("Play with web player") },
+                        supportingContent = { Text("Use YouTube's own player for this video from now on") },
+                        leadingContent = { Icon(Icons.Outlined.Language, null) },
+                        colors = itemColors,
+                        modifier = Modifier.clickable {
+                            controller.fallbackToWeb(reason = "Chosen manually", remember = true)
+                            onDismiss()
+                        },
                     )
                 }
                 Page.Quality -> state.qualities.forEach { option ->

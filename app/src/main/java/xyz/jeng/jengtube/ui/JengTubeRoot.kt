@@ -49,6 +49,7 @@ import xyz.jeng.jengtube.ui.theme.Background
 import xyz.jeng.jengtube.ui.video.MiniPlayer
 import xyz.jeng.jengtube.ui.video.PlayerSurface
 import xyz.jeng.jengtube.ui.video.VideoScreen
+import xyz.jeng.jengtube.ui.video.WebPlayerSurface
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -79,7 +80,11 @@ fun JengTubeRoot(inPictureInPicture: Boolean) {
 
     if (inPictureInPicture) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            PlayerSurface(playback.player, Modifier.fillMaxSize())
+            if (state.isWeb) {
+                WebPlayerSurface(playback.web.view(), Modifier.fillMaxSize())
+            } else {
+                PlayerSurface(playback.player, Modifier.fillMaxSize())
+            }
         }
         return
     }

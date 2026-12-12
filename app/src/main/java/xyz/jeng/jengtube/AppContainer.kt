@@ -13,8 +13,9 @@ class AppContainer(context: Context) {
     val errorLog = database.errorLogDao()
     val watchHistory = database.watchHistoryDao()
     val searchHistory = database.searchHistoryDao()
+    val fallbackVideos = database.fallbackVideoDao()
     val playback = xyz.jeng.jengtube.player.PlaybackController(
-        context.applicationContext, youtube, settings, watchHistory, errorLog,
+        context.applicationContext, youtube, settings, watchHistory, errorLog, fallbackVideos,
     )
 }
 

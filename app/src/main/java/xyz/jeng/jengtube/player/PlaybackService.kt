@@ -2,6 +2,8 @@ package xyz.jeng.jengtube.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import xyz.jeng.jengtube.MainActivity
@@ -9,13 +11,14 @@ import xyz.jeng.jengtube.appContainer
 
 /**
  * Keeps playback alive in the background: media notification, lock-screen and headset controls.
- * The player itself belongs to [PlaybackController]; this service only publishes it.
+ * The players belong to [PlaybackController]; this service publishes whichever one is active.
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
+        val playback = appContainer.playback
         val openApp = PendingIntent.getActivity(
             this,
             0,
@@ -24,9 +27,27 @@ class PlaybackService : MediaSessionService() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, appContainer.playback.player)
-            .setSessionActivity(openApp)
+        // -10 s / +10 s in the previous/next slots of the notification and lock screen.
+        val back10 = CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
+            .setDisplayName("Back 10 seconds")
+            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            .setSlots(CommandButton.SLOT_BACK)
             .build()
+        val forward10 = CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10)
+            .setDisplayName("Forward 10 seconds")
+            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build()
+
+        val newSession = MediaSession.Builder(this, playback.activePlayer)
+            .setSessionActivity(openApp)
+            .setMediaButtonPreferences(listOf(back10, forward10))
+            .build()
+        session = newSession
+        // Without this the session is only registered when an outside controller connects,
+        // so no notification / lock-screen controls would appear.
+        addSession(newSession)
+        playback.attachSession(newSession)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -38,7 +59,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        session?.release()
+        appContainer.playback.attachSession(null)
+        session?.let {
+            removeSession(it)
+            it.release()
+        }
         session = null
         super.onDestroy()
     }

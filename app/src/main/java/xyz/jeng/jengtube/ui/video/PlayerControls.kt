@@ -78,6 +78,10 @@ fun PlayerBox(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state.isWeb) {
+        WebPlayerBox(controller, state, fullscreen, onToggleFullscreen, onCollapse, modifier)
+        return
+    }
     val player = controller.player
     val progress = rememberPlayerProgress(player)
     var controlsVisible by remember { mutableStateOf(true) }
@@ -159,7 +163,7 @@ fun PlayerBox(
         }
 
         if (state.error != null) {
-            ErrorOverlay(state.error, onRetry = controller::retry)
+            ErrorOverlay(state.error, onRetry = controller::retry, onWeb = { controller.fallbackToWeb(reason = state.error, remember = true) })
             return@Box
         }
 
@@ -314,7 +318,7 @@ private fun ControlsLayer(
 }
 
 @Composable
-private fun ErrorOverlay(message: String, onRetry: () -> Unit) {
+private fun ErrorOverlay(message: String, onRetry: () -> Unit, onWeb: () -> Unit) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -332,7 +336,8 @@ private fun ErrorOverlay(message: String, onRetry: () -> Unit) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onRetry) { Text("Retry") }
-            OutlinedButton(onClick = { copyText(context, message) }) { Text("Copy error", color = Color.White) }
+            Button(onClick = onWeb) { Text("Web player") }
+            OutlinedButton(onClick = { copyText(context, message) }) { Text("Copy", color = Color.White) }
         }
     }
 }
@@ -343,3 +348,42 @@ private fun copyText(context: Context, text: String) {
     Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
 }
 
+
+/**
+ * Web fallback: YouTube's own mobile player (with its controls) in the WebView. Only a small
+ * minimize button is drawn on top so the page's controls stay usable.
+ */
+@Composable
+private fun WebPlayerBox(
+    controller: PlaybackController,
+    state: PlaybackUiState,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier,
+) {
+    val progress = rememberPlayerProgress(controller.web.player)
+    Box(modifier.background(Color.Black)) {
+        WebPlayerSurface(controller.web.view(), Modifier.fillMaxSize())
+        if (progress.buffering && !progress.isPlaying && progress.duration == 0L) {
+            AsyncImage(
+                model = state.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(48.dp))
+        }
+        IconButton(
+            onClick = { if (fullscreen) onToggleFullscreen() else onCollapse() },
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(4.dp)
+                .size(36.dp)
+                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+        ) {
+            Icon(Icons.Outlined.KeyboardArrowDown, "Minimize", tint = Color.White)
+        }
+    }
+}

@@ -34,7 +34,8 @@ import xyz.jeng.jengtube.ui.theme.Surface2
 /** Collapsed player bar shown above the bottom navigation. Tap to expand. */
 @Composable
 fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier: Modifier = Modifier) {
-    val progress = rememberPlayerProgress(controller.player)
+    val player = controller.activePlayer
+    val progress = rememberPlayerProgress(player)
     Column(modifier.fillMaxWidth().background(Surface2).clickable { controller.setExpanded(true) }) {
         Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.15f))) {
             val fraction = if (progress.duration > 0) progress.position.toFloat() / progress.duration else 0f
@@ -53,7 +54,7 @@ fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier:
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { if (controller.player.playWhenReady) controller.player.pause() else controller.player.play() }) {
+            IconButton(onClick = { if (player.playWhenReady) player.pause() else player.play() }) {
                 Icon(if (progress.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause")
             }
             IconButton(onClick = controller::stop, modifier = Modifier.padding(end = 4.dp)) {

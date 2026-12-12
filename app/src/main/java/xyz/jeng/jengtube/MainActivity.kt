@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         addOnPictureInPictureModeChangedListener { info ->
             inPip = info.isInPictureInPictureMode
             // The PiP window was closed with its X button: stop the audio too.
-            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playback.player.pause()
+            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playback.activePlayer.pause()
         }
 
         setContent {
@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { appContainer.settings.settings.collect { settings = it; updatePipParams() } }
         lifecycleScope.launch { playback.state.collect { updatePipParams() } }
         playback.player.addListener(pipListener)
+        playback.web.player.addListener(pipListener)
 
         askNotificationPermission()
         if (savedInstanceState == null) handleIntent(intent)
@@ -90,12 +91,16 @@ class MainActivity : ComponentActivity() {
 
     private fun shouldAutoPip(): Boolean {
         val s = playback.state.value
-        return settings.autoPip && s.hasVideo && s.expanded && playback.player.isPlaying
+        return settings.autoPip && s.hasVideo && s.expanded && playback.activePlayer.isPlaying
     }
 
     private fun pipParams(): PictureInPictureParams {
         val size = playback.player.videoSize
-        var ratio = if (size.width > 0 && size.height > 0) Rational(size.width, size.height) else Rational(16, 9)
+        var ratio = if (!playback.state.value.isWeb && size.width > 0 && size.height > 0) {
+            Rational(size.width, size.height)
+        } else {
+            Rational(16, 9)
+        }
         // Android only accepts ratios between 1:2.39 and 2.39:1.
         if (ratio.toFloat() > 2.39f) ratio = Rational(239, 100)
         if (ratio.toFloat() < 1 / 2.39f) ratio = Rational(100, 239)
@@ -130,12 +135,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         playback.savePosition()
         if (!settings.backgroundPlay && !isInPictureInPictureMode && !isChangingConfigurations) {
-            playback.player.pause()
+            playback.activePlayer.pause()
         }
     }
 
     override fun onDestroy() {
         playback.player.removeListener(pipListener)
+        playback.web.player.removeListener(pipListener)
         super.onDestroy()
     }
 

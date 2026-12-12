@@ -1,0 +1,115 @@
+package xyz.jeng.jengtube.player.web
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
+
+/**
+ * Fallback player: the real m.youtube.com watch page in an app-owned WebView, trimmed down to
+ * the video by [WebPlayerScript]. The WebView outlives screens so playback survives navigation,
+ * the screen turning off and picture-in-picture. Never opens an external browser.
+ */
+class WebPlayer(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private var webView: WebView? = null
+    private var documentStartSupported = false
+
+    val player = WebViewPlayer(Looper.getMainLooper()) { js -> webView?.evaluateJavascript(js, null) }
+
+    /** The single WebView, created on first use. Detach it from any old parent before adding it. */
+    fun view(): WebView = webView ?: create().also { webView = it }
+
+    fun load(videoId: String, startSeconds: Long, metadata: MediaMetadata) {
+        player.setMedia(MediaItem.Builder().setMediaId(videoId).setMediaMetadata(metadata).build())
+        val start = if (startSeconds > 0) "&t=${startSeconds}s" else ""
+        view().loadUrl("https://m.youtube.com/watch?v=$videoId$start")
+    }
+
+    fun stop() {
+        player.setMedia(null)
+        webView?.let {
+            it.evaluateJavascript("window.jt && jt.pause()", null)
+            it.loadUrl("about:blank")
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(): WebView = WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setBackgroundColor(Color.BLACK)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        // Look like mobile Chrome rather than an embedded WebView.
+        settings.userAgentString = settings.userAgentString
+            .replace("; wv", "")
+            .replace(Regex("Version/\\d+\\.\\d+ "), "")
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+        addJavascriptInterface(Bridge(), "JengBridge")
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
+                this,
+                WebPlayerScript.SOURCE,
+                setOf("https://m.youtube.com", "https://www.youtube.com"),
+            )
+            documentStartSupported = true
+        }
+
+        webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (!documentStartSupported) view.evaluateJavascript(WebPlayerScript.SOURCE, null)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                view.evaluateJavascript(WebPlayerScript.SOURCE, null)
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url
+                return if (WebPlayerScript.isBlocked(url.host, url.path)) {
+                    WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                } else null
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val host = request.url.host.orEmpty()
+                val allowed = host.endsWith("youtube.com") || host.endsWith("youtu.be") ||
+                    host.endsWith("google.com") || host.endsWith("gstatic.com")
+                // Anything else (app-store prompts, external links) is simply ignored.
+                return !allowed
+            }
+        }
+        webChromeClient = WebChromeClient()
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface
+        fun onState(paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean, url: String?) {
+            main.post {
+                // During an ad, report "buffering" so the notification doesn't show the ad's timeline.
+                player.onPageState(paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad)
+            }
+        }
+    }
+}

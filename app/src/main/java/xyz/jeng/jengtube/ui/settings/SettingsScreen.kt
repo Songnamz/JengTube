@@ -75,6 +75,8 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
     var qualityDialog by remember { mutableStateOf(false) }
+    val fallbackCountFlow = remember { container.fallbackVideos.count() }
+    val fallbackCount by fallbackCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     Scaffold(topBar = { BackTopBar("Settings", onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
@@ -98,6 +100,19 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                 modifier = Modifier.clickable {
                     scope.launch { container.searchHistory.clear() }
                     Toast.makeText(context, "Search history cleared", Toast.LENGTH_SHORT).show()
+                },
+            )
+            ListItem(
+                headlineContent = { Text("Clear web-player list") },
+                supportingContent = {
+                    Text(
+                        if (fallbackCount == 0) "No videos use the web player"
+                        else "$fallbackCount video(s) always open in the web player"
+                    )
+                },
+                modifier = Modifier.clickable {
+                    scope.launch { container.fallbackVideos.clear() }
+                    Toast.makeText(context, "Web-player list cleared", Toast.LENGTH_SHORT).show()
                 },
             )
             ListItem(

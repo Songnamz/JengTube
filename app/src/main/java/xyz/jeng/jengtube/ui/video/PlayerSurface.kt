@@ -85,3 +85,24 @@ fun rememberPlayerProgress(player: Player): PlayerProgress {
     }
     return progress
 }
+
+/** Shows the app-wide web player WebView, moving it here from wherever it was attached before. */
+@Composable
+fun WebPlayerSurface(webView: android.webkit.WebView, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { context ->
+            android.widget.FrameLayout(context).apply {
+                (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+                addView(webView)
+            }
+        },
+        update = { frame ->
+            if (webView.parent !== frame) {
+                (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+                frame.addView(webView)
+            }
+        },
+        onRelease = { frame -> frame.removeView(webView) },
+        modifier = modifier,
+    )
+}
