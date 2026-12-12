@@ -11,6 +11,7 @@ A personal, ad-free YouTube client for Android. It's built for one phone and ins
 - Google account (optional, see SETUP.md): subscriptions feed, new-upload notifications (Notifications tab and phone notifications, checked about every 2 hours), like/dislike, subscribe, save to playlists, liked videos and your playlists in Library.
 - Updates itself: it checks GitHub Releases on start, and from Settings > Check for updates. Android asks once to allow "Install unknown apps".
 
+- Loop: Settings (gear) > Loop video repeats the current video until you turn it off or open another one.
 - Autoplay: when a video ends, the next one from "Up next" plays, like a mix. Previous and next work from the player, the mini player, the notification, the lock screen and headset buttons.
 - Open or share any YouTube link to JengTube.
 - Web player fallback: if NewPipe can't play a video (an error, HTTP 403, or no start within 8 s), JengTube switches to YouTube's own mobile player inside the app. Ads, Shorts and the header are hidden, and background play, PiP and lock-screen controls still work. Those videos are remembered, so next time they open in the web player straight away. Settings → Clear web-player list resets this.

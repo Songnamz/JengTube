@@ -14,6 +14,8 @@ import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -69,6 +71,14 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         leadingContent = { Icon(Icons.Outlined.ClosedCaption, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable(enabled = state.captions.isNotEmpty()) { page = Page.Captions },
+                    )
+                    ListItem(
+                        headlineContent = { Text("Loop video") },
+                        supportingContent = { Text(if (state.loop) "On: this video repeats" else "Off") },
+                        leadingContent = { Icon(Icons.Outlined.Repeat, null) },
+                        trailingContent = { Switch(checked = state.loop, onCheckedChange = { controller.setLoop(it) }) },
+                        colors = itemColors,
+                        modifier = Modifier.clickable { controller.setLoop(!state.loop) },
                     )
                     ListItem(
                         headlineContent = { Text("Play with web player") },

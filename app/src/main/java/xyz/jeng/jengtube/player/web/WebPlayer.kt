@@ -51,12 +51,19 @@ class WebPlayer(
             webView?.evaluateJavascript("window.jt && jt.keep($value)", null)
         }
 
+    /** Repeat the current video in the page. */
+    var loop = false
+        set(value) {
+            field = value
+            webView?.evaluateJavascript("window.jt && jt.loop($value)", null)
+        }
+
     // Chromium slows page timers to about once a minute in the background, so the app drives
     // the page script itself: state updates, auto-next and play retries keep working.
     private val ticker = object : Runnable {
         override fun run() {
             webView?.takeIf { loadedVideoId != null }
-                ?.evaluateJavascript("window.jt && (jt.keep($keepPlaying), jt.tick())", null)
+                ?.evaluateJavascript("window.jt && (jt.keep($keepPlaying), jt.loop($loop), jt.tick())", null)
             main.postDelayed(this, 1_000)
         }
     }

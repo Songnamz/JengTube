@@ -80,6 +80,8 @@ data class PlaybackUiState(
     /** What plays next (autoplay, "next" button). */
     val upNext: VideoItem? = null,
     val autoplay: Boolean = true,
+    /** Repeat the current video (off again for the next video). */
+    val loop: Boolean = false,
     val hasPrevious: Boolean = false,
     /** True while the full video screen is shown (false = mini player). */
     val expanded: Boolean = false,
@@ -316,6 +318,9 @@ class PlaybackController(
             autoplay = autoplay,
             hasPrevious = backStack.isNotEmpty(),
         )
+        // Loop is per video, like on YouTube.
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        web.loop = false
         syncSessionPlayer()
         startService()
 
@@ -521,6 +526,12 @@ class PlaybackController(
     }
 
     private fun onVideoEnded() {
+        if (_state.value.loop) {
+            // Native loops by itself (repeat mode); the web player may still report an end.
+            activePlayer.seekTo(0)
+            activePlayer.play()
+            return
+        }
         if (!autoplay) return
         val endedId = _state.value.videoId
         scope.launch {
@@ -531,8 +542,13 @@ class PlaybackController(
 
     /** YouTube's page started its own next video: replace it with ours (or stop if autoplay is off). */
     private fun onWebPageMovedOn() {
-        if (!_state.value.isWeb) return
-        if (autoplay) playNext() else web.player.pause()
+        val s = _state.value
+        if (!s.isWeb) return
+        when {
+            s.loop && s.videoId != null -> web.load(s.videoId, 0, currentMetadata()) // back to the same video
+            autoplay -> playNext()
+            else -> web.player.pause()
+        }
     }
 
     fun playNext() {
@@ -586,6 +602,12 @@ class PlaybackController(
                 logError("quality", e, rootMessage(e))
             }
         }
+    }
+
+    fun setLoop(on: Boolean) {
+        _state.update { it.copy(loop = on) }
+        player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        web.loop = on
     }
 
     fun setSpeed(speed: Float) {

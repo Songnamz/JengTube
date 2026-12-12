@@ -74,6 +74,8 @@ video.video-stream, video.html5-main-video {
   // During a phone call Android keeps pausing the page's media. While this is on (set by the
   // app during calls), any pause the user didn't make is undone.
   var keepPlaying = false;
+  // Loop the current video (set by the app); YouTube's own autoplay never gets to run.
+  var loopOn = false;
   // Pauses made by tapping YouTube's own controls count as the user's.
   var lastTouch = 0;
   // Only real finger input: our own button clicks (unmute, skip ad) have isTrusted = false and
@@ -99,6 +101,7 @@ video.video-stream, video.html5-main-video {
     seek: function (s) { var v = video(); if (v) v.currentTime = s; },
     speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; },
     keep: function (on) { keepPlaying = !!on; },
+    loop: function (on) { loopOn = !!on; var v = video(); if (v) v.loop = loopOn; },
     // The app's window changed (minimize, PiP, background): undo pauses that follow for a moment.
     hold: function (ms) { var v = video(); if (!userPaused && v && !v.paused) forcePlayUntil = Math.max(forcePlayUntil, Date.now() + ms); },
     tick: function () { tick(); }
@@ -165,6 +168,8 @@ video.video-stream, video.html5-main-video {
       if (!userPaused) forcePlayUntil = Date.now() + 8000;
     }
     if (v && !ad) unmute(v);
+    if (v && !ad && v.loop !== loopOn) v.loop = loopOn;
+    if (v && loopOn && v.ended && !ad) { v.currentTime = 0; var lp = v.play(); if (lp && lp.catch) lp.catch(function () {}); }
     if (v && !userPaused && v.paused && !v.ended && !ad && (keepPlaying || now < forcePlayUntil)) {
       var p = v.play();
       if (p && p.catch) p.catch(function (e) { lastPlayError = (e && (e.name + ': ' + e.message)) || String(e); });
