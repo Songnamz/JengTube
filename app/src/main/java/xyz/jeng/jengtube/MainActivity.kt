@@ -44,6 +44,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        appContainer.updater.onReturnedToApp()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Always light status/navigation bar icons: the app is always dark, even if the phone isn't.
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
                 // The Surface gives all text the theme's light content color (was black outside Scaffolds).
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     JengTubeRoot(inPictureInPicture = inPip)
+                    if (!inPip) xyz.jeng.jengtube.update.UpdateDialog(appContainer.updater)
                 }
             }
         }
@@ -73,7 +79,10 @@ class MainActivity : ComponentActivity() {
         playback.web.player.addListener(pipListener)
 
         askNotificationPermission()
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+            appContainer.updater.check(silent = true)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -80,14 +80,26 @@ jobs:
           name: ${{ steps.apk.outputs.name }}
           path: dist/*.apk
 
+      - name: Write release notes
+        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          {
+            echo "Install: open this page on your phone and tap **${{ steps.apk.outputs.name }}** below, or use Settings > Check for updates in the app."
+            echo
+            # What changed: the commit message without its trailer lines.
+            printf '%s\n' "$COMMIT_MESSAGE" | grep -v '^Co-Authored-By:'
+            echo
+            echo "Built from ${{ github.sha }}."
+          } > release-notes.md
+
       - name: Publish GitHub Release
         if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
           name: JengTube ${{ steps.apk.outputs.version }}
-          body: |
-            Install: open this page on your phone and tap **${{ steps.apk.outputs.name }}** below.
-            Built from ${{ github.sha }}.
+          body_path: release-notes.md
           files: dist/*.apk
           make_latest: true

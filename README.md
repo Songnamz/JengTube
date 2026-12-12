@@ -8,6 +8,7 @@ A personal, ad-free YouTube client for Android. It's built for one phone and ins
 - Picture-in-picture: press Home while a video plays.
 - Player gestures: double-tap left or right to skip 10 s, long-press for 2x speed, swipe down to shrink to the mini player, swipe up for fullscreen.
 - Quality, speed and caption choices, and videos resume where you left off.
+- Updates itself: it checks GitHub Releases on start, and from Settings > Check for updates. Android asks once to allow "Install unknown apps".
 - Shorts tab: swipe up through Shorts, picked from what you watch. They loop and pause when you leave the tab.
 - Autoplay: when a video ends, the next one from "Up next" plays, like a mix. Previous and next work from the player, the mini player, the notification, the lock screen and headset buttons.
 - Open or share any YouTube link to JengTube.

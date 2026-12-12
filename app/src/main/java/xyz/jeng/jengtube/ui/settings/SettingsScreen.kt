@@ -134,9 +134,16 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                 supportingContent = { Text("Playback and extraction errors you can copy") },
                 modifier = Modifier.clickable(onClick = onErrorLog),
             )
+            val updateState by container.updater.state.collectAsStateWithLifecycle()
             ListItem(
-                headlineContent = { Text("About") },
-                supportingContent = { Text("JengTube ${BuildConfig.VERSION_NAME} · personal build") },
+                headlineContent = { Text("Check for updates") },
+                supportingContent = {
+                    Text(
+                        if (updateState is xyz.jeng.jengtube.update.UpdateState.Checking) "Checking…"
+                        else "Installed: ${BuildConfig.VERSION_NAME}. Updates come from GitHub Releases."
+                    )
+                },
+                modifier = Modifier.clickable { container.updater.check() },
             )
         }
     }
