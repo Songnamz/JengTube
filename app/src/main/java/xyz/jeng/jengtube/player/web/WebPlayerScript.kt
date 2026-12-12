@@ -110,21 +110,47 @@ video.video-stream, video.html5-main-video {
     if (yp) { try { yp.playVideo(); } catch (e) {} }
     if (v && v.paused) { var p = v.play(); if (p && p.catch) p.catch(onError || function () {}); }
   }
-  // Diagnostics: who pauses the video (YouTube's code, Chromium, or us).
+  // YouTube's page pauses the video by itself when the app is minimized or in PiP (it calls its
+  // own pauseVideo(), again after every restart). Pauses are only let through when someone meant
+  // them: the app (notification, mini player, calls), a finger on the page, ads, or the end.
   var lastPauseCaller = '';
+  var ourPauseUntil = 0;
+  var lastBlockedLog = 0;
+  function pauseAllowed(v) {
+    var now = Date.now();
+    return now < ourPauseUntil || now - lastTouch < 1500 || userPaused || inAd || (v && v.ended);
+  }
+  function caller() {
+    try {
+      return (new Error().stack || '').split('\n').slice(3, 9).map(function (l) { return l.trim().replace(/https?:\/\/[^ )]*\//g, ''); }).join(' < ').substring(0, 500);
+    } catch (e) { return ''; }
+  }
+  function blocked(what) {
+    if (Date.now() - lastBlockedLog > 2000) { lastBlockedLog = Date.now(); debug('blocked ' + what + ' by YouTube: ' + caller()); }
+  }
   try {
     var realPause = HTMLMediaElement.prototype.pause;
     HTMLMediaElement.prototype.pause = function () {
-      try {
-        var st = (new Error().stack || '').split('\n').slice(2, 5).map(function (l) { return l.trim().replace(/https?:\/\/[^ )]*\//g, ''); }).join(' < ');
-        lastPauseCaller = st.substring(0, 300);
-      } catch (e) {}
+      if (this.tagName === 'VIDEO' && !pauseAllowed(this)) { blocked('video.pause()'); return; }
+      lastPauseCaller = caller();
       return realPause.apply(this, arguments);
     };
   } catch (e) {}
+  function guardYtPlayer() {
+    var yp = ytPlayer();
+    if (!yp || yp.__jtGuarded) return;
+    try {
+      var realPauseVideo = yp.pauseVideo;
+      yp.pauseVideo = function () {
+        if (!pauseAllowed(video())) { blocked('pauseVideo()'); return; }
+        return realPauseVideo.apply(this, arguments);
+      };
+      yp.__jtGuarded = true;
+    } catch (e) {}
+  }
   window.jt = {
     play: function () { userPaused = false; forcePlayUntil = Date.now() + 8000; startPlaying(video()); },
-    pause: function () { userPaused = true; var yp = ytPlayer(); if (yp && yp.pauseVideo) { try { yp.pauseVideo(); } catch (e) {} } var v = video(); if (v) v.pause(); },
+    pause: function () { userPaused = true; ourPauseUntil = Date.now() + 1500; var yp = ytPlayer(); if (yp && yp.pauseVideo) { try { yp.pauseVideo(); } catch (e) {} } var v = video(); if (v) v.pause(); },
     seek: function (s) { var v = video(); if (v) v.currentTime = s; },
     speed: function (r) { desiredRate = r; var v = video(); if (v && !inAd) v.playbackRate = r; },
     keep: function (on) { keepPlaying = !!on; },
@@ -192,6 +218,7 @@ video.video-stream, video.html5-main-video {
     if (now - lastTick < 250) return;
     lastTick = now;
     addCss();
+    guardYtPlayer();
     var ad = handleAds();
     var v = video();
     if (v && userPaused && !v.paused && !ad) v.pause();
