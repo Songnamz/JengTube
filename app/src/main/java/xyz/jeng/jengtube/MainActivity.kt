@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
 
         addOnPictureInPictureModeChangedListener { info ->
             inPip = info.isInPictureInPictureMode
-            playback.onWindowChanged()
+            playback.onWindowChanged(if (inPip) "entered PiP" else "left PiP")
             // The PiP window was closed with its X button: stop the audio too.
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) playback.activePlayer.pause()
         }
@@ -161,13 +161,13 @@ class MainActivity : ComponentActivity() {
         if (!settings.backgroundPlay && !isInPictureInPictureMode && !isChangingConfigurations) {
             playback.activePlayer.pause()
         } else {
-            playback.onWindowChanged()
+            playback.onWindowChanged("app went to background")
         }
     }
 
     override fun onStart() {
         super.onStart()
-        playback.onWindowChanged()
+        playback.onWindowChanged("app came to foreground")
     }
 
     override fun onDestroy() {

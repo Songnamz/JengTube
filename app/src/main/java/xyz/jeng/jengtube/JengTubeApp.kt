@@ -29,6 +29,8 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
         NewPipe.init(downloader, Localization.fromLocale(locale), ContentCountry(country))
         // YouTube requires BotGuard integrity tokens; this generates them in a hidden WebView.
         YoutubeStreamExtractor.setPoTokenProvider(PoTokenProviderImpl)
+        // Mixes ("Up next" in the web player, "For you") need YouTube's cookie consent in some countries.
+        org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.setConsentAccepted(true)
 
         container = AppContainer(this)
     }

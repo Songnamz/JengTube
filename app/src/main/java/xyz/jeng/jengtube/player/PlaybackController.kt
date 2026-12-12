@@ -107,6 +107,11 @@ class PlaybackController(
     private val errorLog: ErrorLogDao,
     private val fallbacks: FallbackVideoDao,
 ) {
+    // Declared first: the call watcher started in init may use them right away.
+    private val callLog = mutableListOf<String>()
+    private var callLogActive = false
+    private val diagTime = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -130,8 +135,9 @@ class PlaybackController(
         WebPlayer(
             context,
             onPageVideoChanged = { onWebPageMovedOn() },
-            onDebug = { message -> logError("web-call", IllegalStateException(message), message) },
+            onDebug = { message -> diag(message) },
         ).also { w ->
+            w.player.onCommand = { diag(it) }
             w.player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && _state.value.isWeb) onVideoEnded()
@@ -195,11 +201,23 @@ class PlaybackController(
         scope.launch {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
             var inCall = false
+            var snapshotCounter = 0
             while (isActive) {
                 val nowInCall = audioManager.mode == android.media.AudioManager.MODE_IN_CALL ||
                     audioManager.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                if (inCall && ++snapshotCounter % 5 == 0) {
+                    diag("app: mode=${audioManager.mode} web=${_state.value.isWeb} playWhenReady=${activePlayer.playWhenReady} isPlaying=${activePlayer.isPlaying}")
+                }
                 if (nowInCall != inCall) {
                     inCall = nowInCall
+                    if (inCall) {
+                        callLog.clear()
+                        callLogActive = true
+                        diag("call started (mode=${audioManager.mode}, web=${_state.value.isWeb}, playing=${activePlayer.isPlaying})")
+                    } else {
+                        diag("call ended")
+                        flushCallLog()
+                    }
                     // Pause when the call starts (as usual); you can press play during the call.
                     if (inCall) {
                         exo.pause()
@@ -237,11 +255,37 @@ class PlaybackController(
 
     fun setExpanded(expanded: Boolean) {
         _state.update { it.copy(expanded = expanded) }
-        onWindowChanged()
+        onWindowChanged(if (expanded) "expanded" else "minimized")
+    }
+
+    // Call diagnostics: what happened to playback during a phone call, written to the error log
+    // as one "call-diagnostics" entry when the call ends.
+
+    fun diag(message: String) {
+        if (callLogActive && callLog.size < 400) callLog += diagTime.format(java.util.Date()) + "  " + message
+    }
+
+    private fun flushCallLog() {
+        callLogActive = false
+        if (callLog.isEmpty()) return
+        val text = callLog.joinToString("\n")
+        callLog.clear()
+        scope.launch {
+            errorLog.insert(
+                ErrorLogEntry(
+                    time = System.currentTimeMillis(),
+                    videoUrl = _state.value.url,
+                    stage = "call-diagnostics",
+                    message = "What happened to playback during the call",
+                    stackTrace = text,
+                )
+            )
+        }
     }
 
     /** Minimize/expand, PiP and going to the background can make the web page pause by itself. */
-    fun onWindowChanged() {
+    fun onWindowChanged(reason: String = "") {
+        if (reason.isNotEmpty()) diag("window: $reason")
         if (_state.value.isWeb) web.holdPlaying()
     }
 

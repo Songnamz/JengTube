@@ -101,7 +101,18 @@ class WebViewPlayer(
         return builder.build()
     }
 
+    /** Diagnostics: told about every play/pause request and where it came from. */
+    var onCommand: ((String) -> Unit)? = null
+
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        onCommand?.let { report ->
+            val skip = setOf("WebViewPlayer", "SimpleBasePlayer", "ForwardingSimpleBasePlayer", "QueuePlayer", "BasePlayer")
+            val caller = Throwable().stackTrace.asSequence()
+                .map { it.className.substringAfterLast('.').substringBefore('$') + "." + it.methodName }
+                .filterNot { f -> skip.any { f.startsWith("$it.") } || f.startsWith("Handler.") || f.startsWith("Looper.") }
+                .take(5).joinToString(" < ")
+            report("app ${if (playWhenReady) "play" else "pause"} request from $caller")
+        }
         paused = !playWhenReady
         runJs(if (playWhenReady) "window.jt && jt.play()" else "window.jt && jt.pause()")
         return Futures.immediateVoidFuture()

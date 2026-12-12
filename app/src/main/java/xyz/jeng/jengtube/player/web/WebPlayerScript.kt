@@ -79,12 +79,16 @@ video.video-stream, video.html5-main-video {
   function touched() { lastTouch = Date.now(); }
   document.addEventListener('touchstart', touched, true);
   document.addEventListener('click', touched, true);
+  function debug(msg) { if (keepPlaying && window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
   document.addEventListener('pause', function (e) {
     if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = true;
+    if (e.target && e.target.tagName === 'VIDEO') debug('page pause event (touch ' + (Date.now() - lastTouch) + ' ms ago, userPaused=' + userPaused + ')');
   }, true);
   document.addEventListener('play', function (e) {
     if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = false;
+    if (e.target && e.target.tagName === 'VIDEO') debug('page play event');
   }, true);
+  var lastSnapshot = 0;
   function video() { return document.querySelector('video.html5-main-video') || document.querySelector('video'); }
   window.jt = {
     play: function () { userPaused = false; forcePlayUntil = Date.now() + 8000; var v = video(); if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } },
@@ -156,6 +160,12 @@ video.video-stream, video.html5-main-video {
     if (v && !userPaused && v.paused && !v.ended && !ad && (keepPlaying || now < forcePlayUntil)) {
       var p = v.play();
       if (p && p.catch) p.catch(function (e) { lastPlayError = (e && (e.name + ': ' + e.message)) || String(e); });
+    }
+    if (v && keepPlaying && now - lastSnapshot > 5000) {
+      lastSnapshot = now;
+      debug('page: paused=' + v.paused + ' t=' + (v.currentTime || 0).toFixed(1) + ' muted=' + v.muted +
+        ' vol=' + v.volume + ' ready=' + v.readyState + ' userPaused=' + userPaused + ' ad=' + ad +
+        ' vis=' + document.visibilityState + (lastPlayError ? ' playError=' + lastPlayError : ''));
     }
     // During a call: report once per video if playback stays paused despite retries.
     if (v && keepPlaying && !userPaused && v.paused && !v.ended && !ad) {
