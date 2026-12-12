@@ -79,6 +79,7 @@ video.video-stream, video.html5-main-video {
   var loopOn = false;
   // Pauses made by tapping YouTube's own controls count as the user's.
   var lastTouch = 0;
+  var lastUserPauseAt = 0;
   // Only real finger input: our own button clicks (unmute, skip ad) have isTrusted = false and
   // used to make every pause look like the user's.
   function touched(e) { if (e && e.isTrusted) lastTouch = Date.now(); }
@@ -87,7 +88,7 @@ video.video-stream, video.html5-main-video {
   function debug(msg) { if (window.JengBridge && JengBridge.onDebug) JengBridge.onDebug(msg); }
   var lastTitle = '';
   document.addEventListener('pause', function (e) {
-    if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) userPaused = true;
+    if (e.target && e.target.tagName === 'VIDEO' && Date.now() - lastTouch < 1500) { userPaused = true; lastUserPauseAt = Date.now(); }
     if (e.target && e.target.tagName === 'VIDEO') debug('page pause event (touch ' + (Date.now() - lastTouch) + ' ms ago, userPaused=' + userPaused + ')');
   }, true);
   document.addEventListener('play', function (e) {
@@ -104,7 +105,13 @@ video.video-stream, video.html5-main-video {
     keep: function (on) { keepPlaying = !!on; },
     loop: function (on) { loopOn = !!on; var v = video(); if (v) v.loop = loopOn; },
     // The app's window changed (minimize, PiP, background): undo pauses that follow for a moment.
-    hold: function (ms) { var v = video(); if (!userPaused && v && !v.paused) forcePlayUntil = Math.max(forcePlayUntil, Date.now() + ms); },
+    // The finger that swiped the player down must not make the next pause count as the user's.
+    hold: function (ms) {
+      var v = video();
+      lastTouch = 0;
+      if (v && userPaused && Date.now() - lastUserPauseAt < 2000) userPaused = false;
+      if (!userPaused && v) forcePlayUntil = Math.max(forcePlayUntil, Date.now() + ms);
+    },
     tick: function () { tick(); }
   };
 

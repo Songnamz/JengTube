@@ -286,7 +286,14 @@ class PlaybackController(
     /** Minimize/expand, PiP and going to the background can make the web page pause by itself. */
     fun onWindowChanged(reason: String = "") {
         if (reason.isNotEmpty()) diag("window: $reason")
-        if (_state.value.isWeb) web.holdPlaying()
+        if (_state.value.isWeb) {
+            web.holdPlaying(8_000)
+            // Record what the page does after minimizing (for the error log).
+            if (reason == "minimized") scope.launch {
+                delay(15_000)
+                if (_state.value.isWeb) saveDiagnostics("minimize-diagnostics", "What the web player did after minimizing")
+            }
+        }
     }
 
     fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true) {

@@ -19,6 +19,15 @@ data class HomeCategory(val kioskId: String, val label: String)
 class YoutubeRepository {
     companion object {
         const val FOR_YOU = "for_you"
+
+        /** Search used when a chart list is empty or unavailable in this country. */
+        private val KIOSK_SEARCH = mapOf(
+            "trending_music" to "new music video",
+            "trending_gaming" to "gaming",
+            "trending_movies_and_shows" to "official trailer",
+            "trending_podcasts_episodes" to "podcast full episode",
+            "live" to "live now",
+        )
     }
 
     private val service get() = ServiceList.YouTube
@@ -112,14 +121,26 @@ class YoutubeRepository {
         if (query.isBlank()) emptyList() else service.suggestionExtractor.suggestionList(query)
     }
 
+    /**
+     * A Home category. YouTube's chart lists don't exist in every country (Thailand gets empty
+     * Music / Movies lists and an error for Podcasts): then try the US list, then a search.
+     */
     suspend fun kiosk(kioskId: String): FeedPage = withContext(Dispatchers.IO) {
-        try {
-            fetchKiosk(kioskId, forceCountry = null)
-        } catch (e: Exception) {
-            // YouTube Charts (music) only covers some countries, Thailand not included:
-            // fall back to the US chart instead of showing nothing.
-            if (kioskId == "trending_music") fetchKiosk(kioskId, forceCountry = "US") else throw e
+        var firstError: Exception? = null
+        for (country in listOf(null, "US")) {
+            try {
+                val page = fetchKiosk(kioskId, forceCountry = country)
+                if (page.items.isNotEmpty()) return@withContext page
+            } catch (e: Exception) {
+                if (firstError == null) firstError = e
+            }
         }
+        val query = KIOSK_SEARCH[kioskId]
+        if (query != null) {
+            val page = runCatching { search(query) }.getOrNull()
+            if (page != null && page.items.isNotEmpty()) return@withContext page
+        }
+        throw firstError ?: IllegalStateException("YouTube has nothing in this list right now")
     }
 
     private fun fetchKiosk(kioskId: String, forceCountry: String?): FeedPage {
