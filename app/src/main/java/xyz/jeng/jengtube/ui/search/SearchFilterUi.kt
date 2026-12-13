@@ -19,14 +19,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -92,34 +90,6 @@ private val chipColors @Composable get() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = Color.White,
     selectedLabelColor = Color.Black,
 )
-
-/** Quick filters above the results: type chips, the active filters, and "Filters" for the rest. */
-@Composable
-fun FilterChips(filters: SearchFilters, onChange: (SearchFilters) -> Unit, onMore: () -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item {
-            FilterChip(
-                selected = filters.activeCount > 0,
-                onClick = onMore,
-                label = { Text(if (filters.activeCount > 0) tr("Filters · %d", filters.activeCount) else tr("Filters")) },
-                leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)) },
-                colors = chipColors,
-            )
-        }
-        items(SearchType.entries) { type ->
-            FilterChip(
-                selected = filters.type == type,
-                onClick = { onChange(filters.copy(type = type)) },
-                label = { Text(typeLabel(type)) },
-                colors = chipColors,
-            )
-        }
-    }
-}
 
 /** All filters, like YouTube's "Search filters" dialog. Applied with "Apply". */
 @Composable

@@ -74,6 +74,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import xyz.jeng.jengtube.data.db.SearchHistoryEntry
 import xyz.jeng.jengtube.ui.components.LoadingBox
 import xyz.jeng.jengtube.ui.components.MessageBox
@@ -279,6 +280,27 @@ fun SearchScreen(
                                 IconButton(onClick = startVoice, modifier = Modifier.size(40.dp)) {
                                     Icon(Icons.Outlined.Mic, contentDescription = tr("Search with your voice"), modifier = Modifier.size(20.dp))
                                 }
+                                // After a search: ⋮ opens the filters (type, duration, upload date, sort).
+                                // A red dot shows when any filter is on.
+                                if (vm.submitted != null) {
+                                    IconButton(onClick = { keyboard?.hide(); filterSheet = true }, modifier = Modifier.size(40.dp)) {
+                                        Box {
+                                            Icon(
+                                                Icons.Filled.MoreVert,
+                                                contentDescription = tr("Search filters"),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            if (vm.filters.activeCount > 0) {
+                                                Box(
+                                                    Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .size(8.dp)
+                                                        .background(xyz.jeng.jengtube.ui.theme.JengRed, androidx.compose.foundation.shape.CircleShape),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         },
                     )
@@ -304,7 +326,6 @@ fun SearchScreen(
                 }
             } else {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                    FilterChips(vm.filters, onChange = vm::applyFilters, onMore = { filterSheet = true })
                     Box(Modifier.fillMaxSize()) {
                         when {
                             vm.loading -> LoadingBox()
