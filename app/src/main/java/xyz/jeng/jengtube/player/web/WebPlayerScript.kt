@@ -117,6 +117,19 @@ video.video-stream, video.html5-main-video {
   // <video> directly left YouTube thinking it was paused, so it paused it again twice a second.
   function ytPlayer() { var p = document.getElementById('movie_player'); return p && typeof p.playVideo === 'function' ? p : null; }
   function ytState() { var p = ytPlayer(); try { return p && p.getPlayerState ? p.getPlayerState() : 'n/a'; } catch (e) { return 'err'; } }
+  // YouTube player states: 1 = playing, 2 = paused, 3 = buffering.
+  var lastYtSync = 0;
+  function syncYtPlaying() {
+    var yp = ytPlayer();
+    if (!yp) return;
+    var st;
+    try { st = yp.getPlayerState ? yp.getPlayerState() : null; } catch (e) { return; }
+    if (st !== 2) return;
+    var now = Date.now();
+    if (now - lastYtSync < 1000) return;
+    lastYtSync = now;
+    try { yp.playVideo(); } catch (e) {}
+  }
   function startPlaying(v, onError) {
     var yp = ytPlayer();
     if (yp) { try { yp.playVideo(); } catch (e) {} }
@@ -143,7 +156,7 @@ video.video-stream, video.html5-main-video {
   try {
     var realPause = HTMLMediaElement.prototype.pause;
     HTMLMediaElement.prototype.pause = function () {
-      if (this.tagName === 'VIDEO' && !pauseAllowed(this)) { blocked('video.pause()'); return; }
+      if (this.tagName === 'VIDEO' && !pauseAllowed(this)) { blocked('video.pause()'); setTimeout(syncYtPlaying, 50); return; }
       lastPauseCaller = caller();
       return realPause.apply(this, arguments);
     };
@@ -242,6 +255,10 @@ video.video-stream, video.html5-main-video {
     if (v && !ad) unmute(v);
     if (v && !ad && v.loop !== loopOn) v.loop = loopOn;
     if (v && loopOn && v.ended && !ad) { v.currentTime = 0; startPlaying(v); }
+    // YouTube's own pause attempts are blocked at the <video>, but its player has already marked
+    // itself paused, so its controls showed "play" while the video kept playing (after minimizing
+    // and expanding). Tell YouTube's player it's playing again whenever the two disagree.
+    if (v && !userPaused && !v.paused && !v.ended && !ad) syncYtPlaying();
     if (v && !userPaused && v.paused && !v.ended && !ad && (keepPlaying || now < forcePlayUntil)) {
       startPlaying(v, function (e) { lastPlayError = (e && (e.name + ': ' + e.message)) || String(e); });
     }
