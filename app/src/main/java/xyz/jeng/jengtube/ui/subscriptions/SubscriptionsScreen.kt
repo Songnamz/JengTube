@@ -131,14 +131,16 @@ private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (V
     LaunchedEffect(Unit) { vm.ensureLoaded() }
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+        val hidden by container.feedFilter.hidden.collectAsStateWithLifecycle()
+        val channels = vm.channels.filterNot { hidden.isBlocked(it.url, it.title) }
         FeedGrid(rememberLazyGridState(), Modifier.fillMaxSize()) { viewport ->
-            if (vm.channels.isNotEmpty()) {
+            if (channels.isNotEmpty()) {
                 fullWidthItem {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(vm.channels, key = { it.id }) { channel ->
+                        items(channels, key = { it.id }) { channel ->
                             val selected = vm.selected == channel.id
                             Column(
                                 Modifier
@@ -162,7 +164,7 @@ private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (V
                     }
                 }
             }
-            val shown = vm.selected?.let { id -> vm.feed.filter { it.channelUrl?.endsWith(id) == true } } ?: vm.feed
+            val shown = (vm.selected?.let { id -> vm.feed.filter { it.channelUrl?.endsWith(id) == true } } ?: vm.feed).filter(hidden::visible)
             when {
                 vm.loading -> fullWidthItem { Box(Modifier.fillMaxWidth().height(viewport)) { LoadingBox() } }
                 vm.error != null -> fullWidthItem {

@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.channel
 
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.filled.MoreVert
 import xyz.jeng.jengtube.i18n.tr
 
 import androidx.compose.foundation.background
@@ -124,6 +126,9 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
         }
     }
 
+    val hidden by container.feedFilter.hidden.collectAsStateWithLifecycle()
+    val blocked = page != null && hidden.isBlocked(page.url, page.name)
+
     val listState = rememberLazyListState()
     val nearEnd by remember {
         derivedStateOf {
@@ -138,6 +143,26 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
             TopAppBar(
                 title = { Text(page?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                actions = {
+                    val p = page
+                    if (p != null && !container.account.isMyChannel(p.id)) {
+                        Box {
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More")) }
+                            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(if (blocked) tr("Unblock channel") else tr("Block channel")) },
+                                    leadingIcon = { Icon(Icons.Outlined.Block, null) },
+                                    onClick = {
+                                        menu = false
+                                        if (blocked) container.feedFilter.unblock(p.url, p.name)
+                                        else container.feedFilter.block(p.url, p.name, p.avatarUrl)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -197,6 +222,18 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
+                }
+                if (blocked) {
+                    item {
+                        MessageBox(
+                            tr("You blocked this channel"),
+                            tr("Its videos are hidden everywhere in JengTube."),
+                            actionLabel = tr("Unblock"),
+                            onAction = { container.feedFilter.unblock(channel.url, channel.name) },
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        )
+                    }
+                    return@LazyColumn
                 }
                 item {
                     Text(tr("Videos"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))

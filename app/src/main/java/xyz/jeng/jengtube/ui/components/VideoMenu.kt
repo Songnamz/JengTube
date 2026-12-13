@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,7 +66,7 @@ fun VideoMenuButton(item: VideoItem, expanded: Boolean, hideable: Boolean = fals
                 val filter = context.appContainer.feedFilter
                 DropdownMenuItem(
                     text = { Text(tr("Not interested")) },
-                    leadingIcon = { Icon(Icons.Outlined.Block, null) },
+                    leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
                     onClick = {
                         onExpandedChange(false)
                         filter.hideVideo(item)
@@ -79,6 +80,17 @@ fun VideoMenuButton(item: VideoItem, expanded: Boolean, hideable: Boolean = fals
                         onExpandedChange(false)
                         filter.hideChannel(item)
                         Toast.makeText(context, tr("You won't see this channel in recommendations"), Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+            if (item.channelName.isNotBlank() && !context.appContainer.account.isMyChannel(item.channelUrl)) {
+                DropdownMenuItem(
+                    text = { Text(tr("Block channel")) },
+                    leadingIcon = { Icon(Icons.Outlined.Block, null) },
+                    onClick = {
+                        onExpandedChange(false)
+                        context.appContainer.feedFilter.block(item.channelUrl, item.channelName, item.channelAvatarUrl)
+                        Toast.makeText(context, tr("Blocked %s. Undo in Settings > Blocked and hidden.", item.channelName), Toast.LENGTH_LONG).show()
                     },
                 )
             }

@@ -126,10 +126,9 @@ fun Avatar(url: String?, size: Int = 36, name: String? = null) {
 @Composable
 fun VideoCard(item: VideoItem, hideable: Boolean = false, onClick: () -> Unit) {
     val container = LocalContext.current.appContainer
-    if (hideable) {
-        val hidden by container.feedFilter.hidden.collectAsState()
-        if (!hidden.allows(item)) return
-    }
+    // Blocked channels are hidden everywhere; recommendations also hide "Not interested".
+    val hidden by container.feedFilter.hidden.collectAsState()
+    if (if (hideable) !hidden.allows(item) else !hidden.visible(item)) return
     val progress = container.watchProgress.fractions.collectAsState().value[item.id]
     var menu by remember { mutableStateOf(false) }
     Column(
@@ -206,10 +205,9 @@ fun VideoRow(
 @Composable
 fun VideoRow(item: VideoItem, hideable: Boolean = false, onClick: () -> Unit) {
     val container = LocalContext.current.appContainer
-    if (hideable) {
-        val hidden by container.feedFilter.hidden.collectAsState()
-        if (!hidden.allows(item)) return
-    }
+    // Blocked channels are hidden everywhere; recommendations also hide "Not interested".
+    val hidden by container.feedFilter.hidden.collectAsState()
+    if (if (hideable) !hidden.allows(item) else !hidden.visible(item)) return
     val progress = container.watchProgress.fractions.collectAsState().value[item.id]
     var menu by remember { mutableStateOf(false) }
     VideoRow(

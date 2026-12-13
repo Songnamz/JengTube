@@ -294,7 +294,10 @@ private fun MainUi(
                         },
                     )
                 }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onErrorLog = { nav.navigate("errors") }) }
+                composable("settings") {
+                    SettingsScreen(onBack = { nav.popBackStack() }, onErrorLog = { nav.navigate("errors") }, onHidden = { nav.navigate("hidden") })
+                }
+                composable("hidden") { xyz.jeng.jengtube.ui.settings.HiddenScreen(onBack = { nav.popBackStack() }) }
                 composable("errors") { ErrorLogScreen(onBack = { nav.popBackStack() }) }
             }
         }

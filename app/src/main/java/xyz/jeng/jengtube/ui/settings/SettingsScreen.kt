@@ -73,7 +73,7 @@ private fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable (
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -148,17 +148,17 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
             )
             val hidden by container.feedFilter.hidden.collectAsStateWithLifecycle()
             ListItem(
-                headlineContent = { Text(tr("Show hidden videos and channels")) },
+                headlineContent = { Text(tr("Blocked and hidden")) },
                 supportingContent = {
                     Text(
-                        if (hidden.isEmpty) tr("Nothing hidden")
-                        else tr("%d video(s) and %d channel(s) marked Not interested", hidden.videos.size, hidden.channels.size)
+                        if (hidden.isEmpty) tr("Nothing blocked or hidden")
+                        else tr(
+                            "%d blocked channel(s), %d channel(s) not recommended, %d video(s) not interested",
+                            hidden.blocked.size, hidden.notRecommended.size, hidden.videos.size,
+                        )
                     )
                 },
-                modifier = Modifier.clickable(enabled = !hidden.isEmpty) {
-                    container.feedFilter.clear()
-                    Toast.makeText(context, tr("They can be recommended again"), Toast.LENGTH_SHORT).show()
-                },
+                modifier = Modifier.clickable(onClick = onHidden),
             )
             ListItem(
                 headlineContent = { Text(tr("Clear watch history")) },
@@ -410,5 +410,95 @@ fun ErrorLogScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Blocked channels, channels you don't want recommended and "Not interested" videos, each one can be taken back. */
+@Composable
+fun HiddenScreen(onBack: () -> Unit) {
+    val filter = LocalContext.current.appContainer.feedFilter
+    val hidden by filter.hidden.collectAsStateWithLifecycle()
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            BackTopBar(tr("Blocked and hidden"), onBack) {
+                if (!hidden.isEmpty) TextButton(onClick = { confirmClear = true }) { Text(tr("Clear all")) }
+            }
+        },
+    ) { padding ->
+        if (hidden.isEmpty) {
+            MessageBox(
+                tr("Nothing blocked or hidden"),
+                tr("Use the ⋮ menu on a video to block its channel or mark it Not interested."),
+                modifier = Modifier.fillMaxSize().padding(padding),
+            )
+            return@Scaffold
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (hidden.blocked.isNotEmpty()) {
+                item { SectionTitle(tr("Blocked channels")) }
+                item {
+                    Text(
+                        tr("Hidden everywhere: Home, Search, Subscriptions, Up next and autoplay."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                items(hidden.blocked, key = { "b-" + it.key }) { c ->
+                    ListItem(
+                        leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(c.avatarUrl, size = 40, name = c.name) },
+                        headlineContent = { Text(c.name.ifBlank { tr("Unknown channel") }) },
+                        trailingContent = { TextButton(onClick = { filter.removeBlocked(c) }) { Text(tr("Unblock")) } },
+                    )
+                }
+            }
+            if (hidden.notRecommended.isNotEmpty()) {
+                item { SectionTitle(tr("Channels not recommended")) }
+                item {
+                    Text(
+                        tr("Kept out of Home and Up next, but still found in Search."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                items(hidden.notRecommended, key = { "n-" + it.key }) { c ->
+                    ListItem(
+                        leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(c.avatarUrl, size = 40, name = c.name) },
+                        headlineContent = { Text(c.name.ifBlank { tr("Unknown channel") }) },
+                        trailingContent = { TextButton(onClick = { filter.removeNotRecommended(c) }) { Text(tr("Remove")) } },
+                    )
+                }
+            }
+            if (hidden.videos.isNotEmpty()) {
+                item { SectionTitle(tr("Not interested")) }
+                items(hidden.videos, key = { "v-" + it.id }) { v ->
+                    ListItem(
+                        leadingContent = {
+                            xyz.jeng.jengtube.ui.components.Thumbnail(
+                                v.thumbnailUrl, 0, false, Modifier.size(width = 96.dp, height = 54.dp), corner = 6,
+                            )
+                        },
+                        headlineContent = { Text(v.title.ifBlank { tr("Video %s", v.id) }, maxLines = 2) },
+                        supportingContent = { if (v.channelName.isNotBlank()) Text(v.channelName, maxLines = 1) },
+                        trailingContent = { TextButton(onClick = { filter.remove(v) }) { Text(tr("Remove")) } },
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(tr("Clear all?")) },
+            text = { Text(tr("Blocked channels and everything marked Not interested can show up again.")) },
+            confirmButton = {
+                TextButton(onClick = { filter.clear(); confirmClear = false }) { Text(tr("Clear all")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("Cancel")) } },
+        )
     }
 }

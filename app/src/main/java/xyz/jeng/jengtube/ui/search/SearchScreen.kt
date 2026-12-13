@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -361,6 +362,7 @@ private fun ResultsList(
     }
     LaunchedEffect(nearEnd) { if (nearEnd) vm.loadMore() }
 
+    val hidden by LocalContext.current.appContainer.feedFilter.hidden.collectAsState()
     FeedGrid(listState, Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp)) {
         vm.corrected?.let { fixed ->
             fullWidthItem {
@@ -372,7 +374,13 @@ private fun ResultsList(
             }
         }
         gridItems(
-            vm.results,
+            vm.results.filter { r ->
+                when (r) {
+                    is SearchResult.Video -> hidden.visible(r.item)
+                    is SearchResult.Channel -> !hidden.isBlocked(r.url, r.name)
+                    is SearchResult.Playlist -> true
+                }
+            },
             key = { it.key },
             // Channels and playlists are rows: they take the whole width of the grid.
             span = { if (it is SearchResult.Video) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
