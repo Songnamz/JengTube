@@ -243,7 +243,7 @@ fun LibraryScreen(
                     val active = list.count { it.isActive }
                     val done = list.count { it.isDone }
                     return when {
-                        active > 0 && done > 0 -> tr("%1$d saved · %2$d downloading", done, active)
+                        active > 0 && done > 0 -> tr("%1\$d saved · %2\$d downloading", done, active)
                         active > 0 -> tr("%d downloading", active)
                         done > 0 -> tr("%d saved", done)
                         else -> empty
