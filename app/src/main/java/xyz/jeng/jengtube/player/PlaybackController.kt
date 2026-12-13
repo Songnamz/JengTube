@@ -477,6 +477,8 @@ class PlaybackController(
         val current = _state.value
         if (videoId != null && videoId == current.videoId && current.error == null && current.offlineAudio == preferAudio) {
             if (expand) setExpanded(true)
+            // A shared link to the video already playing: jump to its time.
+            startTimeOf(url)?.let { activePlayer.seekTo(it) }
             if (!activePlayer.isPlaying) activePlayer.play()
             return
         }
@@ -494,6 +496,7 @@ class PlaybackController(
         webRecoveries = 0
         webStuckSeconds = 0
         nativeRefreshedFor = null
+        linkStartMs = startTimeOf(url)
         _state.value = PlaybackUiState(
             url = url,
             videoId = videoId,
@@ -1054,8 +1057,24 @@ class PlaybackController(
         scope.launch { watchHistory.updatePosition(videoId, position, System.currentTimeMillis()) }
     }
 
+    /** The time a shared link asks to start at (…?t=1m30s), for the video now opening. */
+    private var linkStartMs: Long? = null
+
+    private fun startTimeOf(url: String): Long? {
+        val uri = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
+        val t = runCatching { uri.getQueryParameter("t") ?: uri.getQueryParameter("start") }.getOrNull()
+            ?: uri.fragment?.removePrefix("t=")?.takeIf { uri.fragment?.startsWith("t=") == true }
+            ?: return null
+        t.toLongOrNull()?.let { return (it * 1000).takeIf { ms -> ms > 0 } }
+        val match = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s?)?$").matchEntire(t) ?: return null
+        val (h, m, sec) = match.destructured
+        val total = (h.toLongOrNull() ?: 0) * 3600 + (m.toLongOrNull() ?: 0) * 60 + (sec.toLongOrNull() ?: 0)
+        return (total * 1000).takeIf { it > 0 }
+    }
+
     private suspend fun resumePositionMs(videoId: String?, durationSeconds: Long, isLive: Boolean): Long {
         if (videoId == null || isLive) return 0L
+        linkStartMs?.let { return it }
         val pos = watchHistory.get(videoId)?.positionMs ?: return 0L
         val tooCloseToEnd = durationSeconds > 0 && pos > durationSeconds * 1000 - 15_000
         return if (pos > 10_000 && !tooCloseToEnd) pos else 0L

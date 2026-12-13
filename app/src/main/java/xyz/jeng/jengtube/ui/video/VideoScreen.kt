@@ -350,14 +350,39 @@ private fun VideoDetailsList(
                     },
                     onClick = { downloadSheet = true },
                 )
-                Pill(
-                    icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
-                    text = tr("Share"),
-                    onClick = {
-                        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.url)
-                        context.startActivity(Intent.createChooser(share, tr("Share video")))
-                    },
-                )
+                Box {
+                    var shareMenu by remember { mutableStateOf(false) }
+                    var shareAtMs by remember { mutableStateOf(0L) }
+                    fun share(text: String?) {
+                        shareMenu = false
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                        context.startActivity(Intent.createChooser(send, tr("Share video")))
+                    }
+                    Pill(
+                        icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
+                        text = tr("Share"),
+                        onClick = {
+                            // Past the first few seconds of a normal video: offer a link that starts here.
+                            val at = controller.activePlayer.currentPosition
+                            if (details.isLive || videoId == null || at < 5_000) {
+                                share(state.url)
+                            } else {
+                                shareAtMs = at
+                                shareMenu = true
+                            }
+                        },
+                    )
+                    androidx.compose.material3.DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(tr("Share at %s", Format.millis(shareAtMs))) },
+                            onClick = { share("https://youtu.be/$videoId?t=${shareAtMs / 1000}") },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(tr("Share from the start")) },
+                            onClick = { share(state.url) },
+                        )
+                    }
+                }
             }
         }
 

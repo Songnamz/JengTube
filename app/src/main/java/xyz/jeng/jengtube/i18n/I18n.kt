@@ -404,4 +404,6 @@ private val TH: Map<String, String> = mapOf(
     "They can be recommended again" to "จะแนะนำได้อีกครั้ง",
     "Play all" to "เล่นทั้งหมด",
     "Shuffle" to "สุ่มเล่น",
+    "Share at %s" to "แชร์ที่ %s",
+    "Share from the start" to "แชร์ตั้งแต่ต้น",
 )
