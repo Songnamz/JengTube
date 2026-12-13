@@ -114,6 +114,12 @@ data class PlaybackUiState(
 /** Playback meant to run but not running this long counts as a stall worth reporting. */
 private const val STALL_SECONDS = 6
 
+/** A stall's log is saved this long after it's noticed, so it also shows what happened next. */
+private const val STALL_SAVE_DELAY_MS = 20_000L
+
+/** The web player loading this long while meant to play counts as stuck. */
+private const val WEB_STUCK_SECONDS = 20
+
 /**
  * Owns the app-wide players and everything about the current video. Lives as long as the
  * process, so playback survives the activity going away (background play / PiP).
@@ -138,6 +144,14 @@ class PlaybackController(
     private var stalledSeconds = 0
     /** Playback really stopped since the last diagnostics were saved: only then are they worth a report. */
     private var playbackProblem = false
+    private var stallSaveJob: Job? = null
+    /** Seconds in a row that the web player was meant to play but stayed loading. */
+    private var webStuckSeconds = 0
+    /** Recoveries tried for the current video's stuck web player (see [recoverStuckWeb]). */
+    private var webRecoveries = 0
+    // Where the app's window is, for the diagnostics (kept from [onWindowChanged]).
+    private var inPip = false
+    private var inBackground = false
     private val diagTime = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -264,10 +278,29 @@ class PlaybackController(
                 ) {
                     if (++stalledSeconds == STALL_SECONDS) {
                         playbackProblem = true
-                        diag("stalled: meant to play but not playing for $STALL_SECONDS s (web=${s.isWeb}, state=${p.playbackState})")
+                        val where = windowContext()
+                        diag("stalled: meant to play but not playing for $STALL_SECONDS s ($where, state=${p.playbackState})")
+                        // Save once what follows has been recorded too, labelled with where it happened
+                        // (it used to wait for the next PiP exit and was reported as a PiP problem).
+                        if (stallSaveJob?.isActive != true) stallSaveJob = scope.launch {
+                            delay(STALL_SAVE_DELAY_MS)
+                            saveDiagnostics("stall-diagnostics", "Playback stalled $where")
+                        }
                     }
                 } else {
                     stalledSeconds = 0
+                }
+                // The web page sometimes never gets as far as a video (seen: 70 s of loading until
+                // the user minimized). Reload it, then try the native player once more.
+                if (s.isWeb && s.hasVideo && s.error == null && web.player.playWhenReady &&
+                    web.player.playbackState == Player.STATE_BUFFERING
+                ) {
+                    if (++webStuckSeconds == WEB_STUCK_SECONDS) {
+                        webStuckSeconds = 0
+                        recoverStuckWeb()
+                    }
+                } else {
+                    webStuckSeconds = 0
                 }
                 if (nowInCall != inCall) {
                     inCall = nowInCall
@@ -352,13 +385,46 @@ class PlaybackController(
     /** Minimize/expand, PiP and going to the background can make the web page pause by itself. */
     fun onWindowChanged(reason: String = "") {
         if (reason.isNotEmpty()) diag("window: $reason")
-        if (_state.value.isWeb) {
-            web.holdPlaying(8_000)
-            // Record what the page does after minimizing (for the error log).
-            if (reason == "minimized") scope.launch {
-                delay(15_000 + STALL_SECONDS * 1_000L)
-                if (_state.value.isWeb) saveDiagnostics("minimize-diagnostics", "What the web player did after minimizing")
+        when (reason) {
+            "entered PiP" -> inPip = true
+            "left PiP" -> inPip = false
+            "app went to background" -> inBackground = true
+            "app came to foreground" -> inBackground = false
+        }
+        if (_state.value.isWeb) web.holdPlaying(8_000)
+    }
+
+    /** E.g. "in PiP, web player" or "on screen, mini player, native player". */
+    private fun windowContext(): String {
+        val s = _state.value
+        val window = when {
+            inPip -> "in PiP"
+            inBackground -> "in the background"
+            else -> "on screen, " + if (s.expanded) "full player" else "mini player"
+        }
+        return window + ", " + if (s.isWeb) "web player" else "native player"
+    }
+
+    /** The web player stayed loading for [WEB_STUCK_SECONDS]: reload the page, then try native once. */
+    private fun recoverStuckWeb() {
+        val s = _state.value
+        val videoId = s.videoId ?: return
+        playbackProblem = true
+        webRecoveries++
+        when (webRecoveries) {
+            1 -> {
+                diag("web player stuck loading for $WEB_STUCK_SECONDS s (${windowContext()}): reloading the page")
+                web.load(videoId, web.player.currentPosition / 1000, currentMetadata())
             }
+            2 -> {
+                diag("web player still stuck after reloading: trying the native player again")
+                tryNative()
+            }
+            else -> diag("web player stuck again (recovery already tried for this video)")
+        }
+        if (stallSaveJob?.isActive != true) stallSaveJob = scope.launch {
+            delay(STALL_SAVE_DELAY_MS)
+            saveDiagnostics("stall-diagnostics", "Web player stuck loading ${windowContext()}")
         }
     }
 
@@ -382,6 +448,8 @@ class PlaybackController(
             while (recentIds.size > 40) recentIds.removeFirst()
         }
         resetEngines()
+        webRecoveries = 0
+        webStuckSeconds = 0
         _state.value = PlaybackUiState(
             url = url,
             videoId = videoId,
@@ -608,6 +676,8 @@ class PlaybackController(
         val s = _state.value
         val videoId = s.videoId ?: return
         watchdogJob?.cancel()
+        diag("switched to the web player: ${reason ?: "this video plays on the web player (remembered)"}")
+        webStuckSeconds = 0
         val nativePosition = if (player.playbackState == Player.STATE_READY) player.currentPosition else 0L
         player.stop()
         player.clearMediaItems()
@@ -629,6 +699,7 @@ class PlaybackController(
         val videoId = s.videoId
         loadJob?.cancel()
         web.stop()
+        diag("back to the native player")
         _state.update { it.copy(mode = PlayerMode.NATIVE, webReason = null, loading = true, error = null) }
         syncSessionPlayer()
         loadJob = scope.launch {
