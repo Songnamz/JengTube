@@ -210,7 +210,23 @@ fun SearchScreen(
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, tr("Search YouTube"))
-            .apply { xyz.jeng.jengtube.i18n.I18n.speechTag?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) } }
+            .apply {
+                // Listen for Thai and English at once: the app's language first, the other as a second
+                // language. Android 14+ detects which one is spoken; Google's recognizer also honors
+                // the additional-languages extra on older versions.
+                val primary = xyz.jeng.jengtube.i18n.I18n.speechTag
+                    ?: if (java.util.Locale.getDefault().language == "th") "th-TH" else "en-US"
+                val languages = listOf(primary) + listOf("th-TH", "en-US").filter { it != primary }
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, primary)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, primary)
+                putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", languages.drop(1).toTypedArray())
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(languages))
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, ArrayList(languages))
+                }
+            }
         try {
             voice.launch(intent)
         } catch (_: ActivityNotFoundException) {
