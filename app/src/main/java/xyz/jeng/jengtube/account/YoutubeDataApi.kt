@@ -61,6 +61,19 @@ class YoutubeDataApi(private val account: GoogleAccount) {
         return out
     }
 
+    /** YouTube's category id (e.g. "10" = Music) for up to 50 videos per request (1 quota unit each). */
+    suspend fun videoCategories(ids: List<String>): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        ids.distinct().chunked(50).forEach { chunk ->
+            val json = get("videos", "part" to "snippet", "id" to chunk.joinToString(","), "maxResults" to "50")
+            json.optJSONArray("items").forEachObject { item ->
+                item.optJSONObject("snippet")?.optString("categoryId")?.takeIf { it.isNotEmpty() }
+                    ?.let { out[item.optString("id")] = it }
+            }
+        }
+        return out
+    }
+
     /** Profile pictures for up to 50 channel ids per request (1 quota unit each). */
     suspend fun channelAvatars(ids: List<String>): Map<String, String> {
         val out = mutableMapOf<String, String>()

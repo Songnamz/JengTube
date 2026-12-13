@@ -36,9 +36,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import xyz.jeng.jengtube.AppContainer
 import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.account.AccountState
 import xyz.jeng.jengtube.data.HomeCategory
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.YoutubeRepository
@@ -49,6 +54,14 @@ import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoCard
 
 private const val SAVED_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+
+/** YouTube category ids behind the Home tabs that can be personalized. */
+private val CATEGORY_IDS = mapOf(
+    "trending_music" to setOf("10"),
+    "trending_gaming" to setOf("20"),
+    // Film & Animation, Entertainment, Movies, Shows, Trailers.
+    "trending_movies_and_shows" to setOf("1", "24", "30", "43", "44"),
+)
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.youtube
@@ -77,9 +90,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     /** "For you" videos shown in recent feeds, so a refresh brings new ones first. */
     private val recentlyShown = LinkedHashSet<String>()
     private var lastSeeds = emptySet<String>()
+    /** Signed in: your liked videos' ids, newest first (loaded once). */
+    private var liked: List<String>? = null
+    /** YouTube category of videos you watched or liked ("" when YouTube didn't say). */
+    private val categoryOf = HashMap<String, String>()
 
     init {
         load(selected)
+        // Signing in (it finishes after Home first loads), switching account or signing out:
+        // other liked videos, so build the feeds again.
+        viewModelScope.launch {
+            container.account.state
+                .filter { it !is AccountState.Working }
+                .map { if (it is AccountState.SignedIn) it.email ?: "?" else "" }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    liked = null
+                    cache.clear()
+                    load(selected)
+                }
+        }
     }
 
     fun select(category: HomeCategory) {
@@ -121,7 +152,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             try {
-                val (list, message) = if (category.kioskId == YoutubeRepository.FOR_YOU) forYou() else repo.kiosk(category.kioskId).items to null
+                val (list, message) = if (category.kioskId == YoutubeRepository.FOR_YOU) forYou() else categoryFeed(category.kioskId)
                 container.homeCache.write(category.kioskId, list, message)
                 // A recent saved feed stays on screen (no jump while you scroll); the fresh one
                 // shows on pull-to-refresh or next launch. An old one is replaced right away.
@@ -152,6 +183,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+    }
+
+    /** A category tab: your own picks first when signed in, then YouTube's trending list. */
+    private suspend fun categoryFeed(kioskId: String): Pair<List<VideoItem>, String?> {
+        val personal = personalCategory(kioskId)
+        val trending = runCatching { repo.kiosk(kioskId).items }
+        if (personal == null) return trending.getOrThrow() to null
+        val ids = personal.map { it.id }.toHashSet()
+        val rest = trending.getOrDefault(emptyList()).filter { it.id !in ids }
+        return (personal.take(40) + rest) to null
     }
 
     private fun rememberShown(shown: List<VideoItem>) {
@@ -186,26 +227,69 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Personal feed without signing in: YouTube's mixes for a few recently watched videos,
+     * Personal feed: YouTube's mixes for a few videos you watched (and, when signed in, liked),
      * interleaved, without videos you just watched. Each refresh picks different seeds.
      */
     private suspend fun forYou(): Pair<List<VideoItem>, String?> {
-        val history = container.watchHistory.all().first()
-        if (history.isEmpty()) {
+        val history = container.watchHistory.all().first().distinctBy { it.videoId }.map { it.videoId }
+        val liked = likedIds()
+        if (history.isEmpty() && liked.isEmpty()) {
             val trending = repo.kiosk("trending_music").items
             return trending to tr("Watch a few videos and this becomes your own feed. Trending music for now.")
         }
-        // A couple of the latest videos plus a random pick from further back, avoiding the
-        // seeds used last time, so each refresh draws from different mixes.
-        val pool = history.distinctBy { it.videoId }.take(50)
-        val fresh = pool.filterNot { it.videoId in lastSeeds }.ifEmpty { pool }
-        val seeds = (fresh.take(6).shuffled().take(2) + fresh.drop(6).shuffled().take(6)).distinctBy { it.videoId }
-        lastSeeds = seeds.map { it.videoId }.toSet()
+        // A couple of the latest watched and liked videos plus a random pick from further back,
+        // avoiding the seeds used last time, so each refresh draws from different mixes.
+        val pool = (history.take(50) + liked).distinct()
+        val fresh = pool.filterNot { it in lastSeeds }.ifEmpty { pool }
+        val recentWatched = history.take(6).filter { it in fresh }
+        val recentLiked = liked.take(6).filter { it in fresh }
+        val seeds = (recentWatched.shuffled().take(2) + recentLiked.shuffled().take(2)).distinct().let { first ->
+            first + (fresh - first.toSet()).shuffled().take(8 - first.size)
+        }
+        lastSeeds = seeds.toSet()
+        val feed = mixFeed(seeds, exclude = history.take(30).toSet(), avoid = recentlyShown)
+        return feed to null
+    }
+
+    /**
+     * Music, Gaming and Movies & shows when signed in: mixes for the videos you watched or liked in
+     * that YouTube category, followed by the usual trending list. Null when there's nothing to go on.
+     */
+    private suspend fun personalCategory(kioskId: String): List<VideoItem>? {
+        val wanted = CATEGORY_IDS[kioskId] ?: return null
+        val account = container.account
+        if (!account.isSignedIn) return null
+        val history = container.watchHistory.all().first().distinctBy { it.videoId }.map { it.videoId }
+        val candidates = (history.take(100) + likedIds()).distinct()
+        val unknown = candidates.filter { it !in categoryOf }
+        if (unknown.isNotEmpty()) {
+            runCatching { account.api.videoCategories(unknown) }.getOrNull()?.let { found ->
+                categoryOf.putAll(found)
+                unknown.filter { it !in found }.forEach { categoryOf[it] = "" }
+            }
+        }
+        val matching = candidates.filter { id -> categoryOf[id]?.let { it in wanted } == true }
+        if (matching.isEmpty()) return null
+        val seeds = (matching.take(4) + matching.drop(4).shuffled().take(3)).distinct()
+        return runCatching { mixFeed(seeds, exclude = history.take(30).toSet(), avoid = emptySet()) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Your liked videos (newest first), when signed in. Loaded once per session. */
+    private suspend fun likedIds(): List<String> {
+        val account = container.account
+        if (!account.isSignedIn) return emptyList()
+        liked?.let { return it }
+        return runCatching { account.api.likedVideos().map { it.id } }.getOrNull()?.also { liked = it } ?: emptyList()
+    }
+
+    /** YouTube's mixes for these videos, interleaved: one from each mix in turn. */
+    private suspend fun mixFeed(seeds: List<String>, exclude: Set<String>, avoid: Set<String>): List<VideoItem> {
         var failure: Throwable? = null
         val mixes = coroutineScope {
             seeds.map { seed ->
                 async {
-                    runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }
+                    runCatching { repo.mix(seed).filterNot { it.id == seed } }
                         .onFailure { if (failure == null) failure = it }
                         .getOrDefault(emptyList())
                 }
@@ -214,7 +298,6 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         // Keep why the mixes failed (e.g. no internet), so the error report says so.
         if (mixes.isEmpty()) throw IllegalStateException(tr("Couldn't load recommendations. Pull down to try again."), failure)
 
-        val recentlyWatched = history.take(30).map { it.videoId }.toSet()
         val seen = HashSet<String>()
         val feed = mutableListOf<VideoItem>()
         val iterators = mixes.shuffled().map { it.iterator() }
@@ -224,7 +307,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             for (it in iterators) {
                 while (it.hasNext()) {
                     val item = it.next()
-                    if (item.id !in recentlyWatched && item.id !in recentlyShown && seen.add(item.id)) {
+                    if (item.id !in exclude && item.id !in avoid && seen.add(item.id)) {
                         feed += item
                         added = true
                         break
@@ -235,11 +318,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         // Not enough new videos: fill up with ones shown before (shuffled) rather than show little.
         if (feed.size < 40) {
             feed += mixes.flatten()
-                .filter { it.id !in recentlyWatched && seen.add(it.id) }
+                .filter { it.id !in exclude && seen.add(it.id) }
                 .shuffled()
                 .take(80 - feed.size)
         }
-        return feed to null
+        return feed
     }
 }
 
