@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import xyz.jeng.jengtube.ui.components.FeedGrid
+import xyz.jeng.jengtube.ui.components.fullWidthItem
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,9 +131,9 @@ private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (V
     LaunchedEffect(Unit) { vm.ensureLoaded() }
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        FeedGrid(rememberLazyGridState(), Modifier.fillMaxSize()) { viewport ->
             if (vm.channels.isNotEmpty()) {
-                item {
+                fullWidthItem {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -158,16 +164,16 @@ private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (V
             }
             val shown = vm.selected?.let { id -> vm.feed.filter { it.channelUrl?.endsWith(id) == true } } ?: vm.feed
             when {
-                vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
-                vm.error != null -> item {
-                    Box(Modifier.fillParentMaxSize()) {
+                vm.loading -> fullWidthItem { Box(Modifier.fillMaxWidth().height(viewport)) { LoadingBox() } }
+                vm.error != null -> fullWidthItem {
+                    Box(Modifier.fillMaxWidth().height(viewport)) {
                         MessageBox(tr("Couldn't load subscriptions"), vm.error, actionLabel = tr("Retry"), onAction = vm::refresh)
                     }
                 }
-                shown.isEmpty() -> item {
-                    Box(Modifier.fillParentMaxSize()) { MessageBox(tr("No videos yet"), tr("Pull down to refresh.")) }
+                shown.isEmpty() -> fullWidthItem {
+                    Box(Modifier.fillMaxWidth().height(viewport)) { MessageBox(tr("No videos yet"), tr("Pull down to refresh.")) }
                 }
-                else -> items(shown, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+                else -> gridItems(shown, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
             }
         }
     }

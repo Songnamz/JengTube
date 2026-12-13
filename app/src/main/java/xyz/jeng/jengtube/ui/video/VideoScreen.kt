@@ -67,6 +67,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -91,9 +93,18 @@ import xyz.jeng.jengtube.ui.theme.Surface2
 @Composable
 fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenChannel: (String) -> Unit = {}) {
     val activity = LocalActivity.current
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Tablets: turning the screen doesn't mean fullscreen, and wide screens get two columns.
+    val tablet = configuration.smallestScreenWidthDp >= 600
+    var tabletFullscreen by rememberSaveable { mutableStateOf(false) }
+    val fullscreen = if (tablet) tabletFullscreen else landscape
 
     fun setFullscreen(on: Boolean) {
+        if (tablet) {
+            tabletFullscreen = on
+            return
+        }
         activity?.requestedOrientation = if (on) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
@@ -102,22 +113,22 @@ fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenCh
     }
 
     val collapse = {
-        if (landscape) setFullscreen(false)
+        if (fullscreen) setFullscreen(false)
         controller.setExpanded(false)
     }
 
-    BackHandler { if (landscape) setFullscreen(false) else collapse() }
+    BackHandler { if (fullscreen) setFullscreen(false) else collapse() }
 
-    // Hide system bars in landscape, restore orientation when leaving the video screen.
-    DisposableEffect(landscape, activity) {
-        activity?.let { setSystemBarsHidden(it, landscape) }
+    // Hide system bars in fullscreen, restore orientation when leaving the video screen.
+    DisposableEffect(fullscreen, activity) {
+        activity?.let { setSystemBarsHidden(it, fullscreen) }
         onDispose { activity?.let { setSystemBarsHidden(it, false) } }
     }
     DisposableEffect(activity) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
-    if (landscape) {
+    if (fullscreen) {
         PlayerBox(
             controller = controller,
             state = state,
@@ -126,6 +137,27 @@ fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenCh
             onCollapse = collapse,
             modifier = Modifier.fillMaxSize(),
         )
+        return
+    }
+
+    if (configuration.screenWidthDp >= 840) {
+        // Wide screen: player and details on the left, queue and Up next on the right.
+        Row(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+            Column(Modifier.weight(0.64f).fillMaxHeight()) {
+                PlayerBox(
+                    controller = controller,
+                    state = state,
+                    fullscreen = false,
+                    onToggleFullscreen = { setFullscreen(true) },
+                    onCollapse = collapse,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                )
+                VideoDetailsList(controller, state, onOpenChannel, showMain = true, showSide = false)
+            }
+            Column(Modifier.weight(0.36f).fillMaxHeight()) {
+                VideoDetailsList(controller, state, onOpenChannel, showMain = false, showSide = true)
+            }
+        }
         return
     }
 
@@ -154,7 +186,14 @@ private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {
 }
 
 @Composable
-private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiState, onOpenChannel: (String) -> Unit) {
+private fun VideoDetailsList(
+    controller: PlaybackController,
+    state: PlaybackUiState,
+    onOpenChannel: (String) -> Unit,
+    // Wide screens show the details ([showMain]) and the queue and Up next ([showSide]) side by side.
+    showMain: Boolean = true,
+    showSide: Boolean = true,
+) {
     val accountState = rememberVideoAccountState(state.videoId, state.details?.channelUrl)
     val accountActions = rememberVideoAccountActions(accountState)
     val requireSignIn = rememberRequireSignIn()
@@ -173,6 +212,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
     val downloadEntries = downloadEntryFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+      if (showMain) {
         item {
             Column(
                 Modifier
@@ -402,6 +442,11 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
         if (comments != null && !details.isLive) {
             item { CommentsPreview(comments) { commentsSheet = true } }
         }
+      }
+        if (details == null || !showSide) {
+            item { Spacer(Modifier.navigationBarsPadding()) }
+            return@LazyColumn
+        }
 
         if (state.queue.isNotEmpty()) {
             item {
@@ -470,7 +515,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
             val upNext = state.upNext?.takeIf { it.id !in queued }
             val ordered = listOfNotNull(upNext) + details.related.filter { it.id != upNext?.id && it.id !in queued }
             items(ordered, key = { "rel-" + it.id }) { item ->
-                VideoRow(item) { controller.play(item.url, item) }
+                VideoRow(item, hideable = true) { controller.play(item.url, item) }
             }
         }
         item { Spacer(Modifier.navigationBarsPadding()) }

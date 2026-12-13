@@ -393,4 +393,15 @@ private val TH: Map<String, String> = mapOf(
     "Send error reports" to "ส่งรายงานข้อผิดพลาด",
     "Errors and crashes go to the developer so they can be fixed. No account details are sent." to
         "ส่งข้อผิดพลาดและการแครชให้ผู้พัฒนาเพื่อแก้ไข ไม่มีการส่งข้อมูลบัญชี",
+    "Continue watching" to "ดูต่อ",
+    "Not interested" to "ไม่สนใจ",
+    "Don't recommend channel" to "ไม่ต้องแนะนำช่องนี้",
+    "You won't see this video again" to "จะไม่แสดงวิดีโอนี้อีก",
+    "You won't see this channel in recommendations" to "จะไม่แนะนำช่องนี้อีก",
+    "Show hidden videos and channels" to "แสดงวิดีโอและช่องที่ซ่อนไว้",
+    "Nothing hidden" to "ไม่มีรายการที่ซ่อน",
+    "%d video(s) and %d channel(s) marked Not interested" to "ซ่อน %d วิดีโอ และ %d ช่อง ที่ไม่สนใจ",
+    "They can be recommended again" to "จะแนะนำได้อีกครั้ง",
+    "Play all" to "เล่นทั้งหมด",
+    "Shuffle" to "สุ่มเล่น",
 )

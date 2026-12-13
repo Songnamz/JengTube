@@ -6,6 +6,10 @@ import xyz.jeng.jengtube.i18n.tr
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -58,6 +62,7 @@ fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay
             videos == null -> LoadingBox(modifier)
             videos!!.isEmpty() -> MessageBox(tr("No videos here yet"), null, modifier = modifier)
             else -> LazyColumn(modifier) {
+                item { PlayAllRow { shuffle -> container.playback.playAll(videos!!, shuffle) } }
                 items(videos!!, key = { it.id }) { item ->
                     VideoRow(item) { onPlay(item) }
                 }
@@ -91,6 +96,26 @@ class PlaylistViewModel(
             }
                 .onSuccess { videos = it }
                 .onFailure { error = it.message ?: it.javaClass.simpleName }
+        }
+    }
+}
+
+/** "Play all" and "Shuffle" above a list of videos. */
+@Composable
+fun PlayAllRow(onPlay: (shuffle: Boolean) -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.material3.Button(onClick = { onPlay(false) }) {
+            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, null)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+            Text(tr("Play all"))
+        }
+        androidx.compose.material3.OutlinedButton(onClick = { onPlay(true) }) {
+            Icon(androidx.compose.material.icons.Icons.Filled.Shuffle, null)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+            Text(tr("Shuffle"))
         }
     }
 }

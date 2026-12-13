@@ -146,6 +146,20 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                     Toast.makeText(context, tr("Web-player list cleared"), Toast.LENGTH_SHORT).show()
                 },
             )
+            val hidden by container.feedFilter.hidden.collectAsStateWithLifecycle()
+            ListItem(
+                headlineContent = { Text(tr("Show hidden videos and channels")) },
+                supportingContent = {
+                    Text(
+                        if (hidden.isEmpty) tr("Nothing hidden")
+                        else tr("%d video(s) and %d channel(s) marked Not interested", hidden.videos.size, hidden.channels.size)
+                    )
+                },
+                modifier = Modifier.clickable(enabled = !hidden.isEmpty) {
+                    container.feedFilter.clear()
+                    Toast.makeText(context, tr("They can be recommended again"), Toast.LENGTH_SHORT).show()
+                },
+            )
             ListItem(
                 headlineContent = { Text(tr("Clear watch history")) },
                 supportingContent = { Text(tr("Also forgets resume positions")) },

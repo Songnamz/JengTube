@@ -2,6 +2,11 @@
 
 package xyz.jeng.jengtube.ui.search
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import xyz.jeng.jengtube.ui.components.FeedGrid
+import xyz.jeng.jengtube.ui.components.fullWidthItem
 import xyz.jeng.jengtube.i18n.tr
 
 import androidx.compose.foundation.clickable
@@ -347,7 +352,7 @@ private fun ResultsList(
     onOpenChannel: (String) -> Unit,
     onOpenPlaylist: (id: String, title: String) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     val nearEnd by remember {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -356,9 +361,9 @@ private fun ResultsList(
     }
     LaunchedEffect(nearEnd) { if (nearEnd) vm.loadMore() }
 
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 4.dp)) {
+    FeedGrid(listState, Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp)) {
         vm.corrected?.let { fixed ->
-            item {
+            fullWidthItem {
                 Text(
                     tr("Showing results for \"%s\"", fixed),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -366,7 +371,12 @@ private fun ResultsList(
                 )
             }
         }
-        items(vm.results, key = { it.key }) { result ->
+        gridItems(
+            vm.results,
+            key = { it.key },
+            // Channels and playlists are rows: they take the whole width of the grid.
+            span = { if (it is SearchResult.Video) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
+        ) { result ->
             when (result) {
                 is SearchResult.Video -> VideoCard(result.item) { onPlay(result.item) }
                 is SearchResult.Channel -> ChannelResultRow(result) { onOpenChannel(result.url) }
@@ -374,7 +384,7 @@ private fun ResultsList(
             }
         }
         if (vm.loadingMore) {
-            item { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
+            fullWidthItem { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
         }
     }
 }

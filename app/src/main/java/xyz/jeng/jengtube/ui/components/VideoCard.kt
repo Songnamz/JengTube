@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalContext
+import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.Format
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.ui.theme.JengRed
@@ -121,7 +124,13 @@ fun Avatar(url: String?, size: Int = 36, name: String? = null) {
 /** Big card used in feeds: full-width thumbnail, avatar, title and meta line. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VideoCard(item: VideoItem, onClick: () -> Unit) {
+fun VideoCard(item: VideoItem, hideable: Boolean = false, onClick: () -> Unit) {
+    val container = LocalContext.current.appContainer
+    if (hideable) {
+        val hidden by container.feedFilter.hidden.collectAsState()
+        if (!hidden.allows(item)) return
+    }
+    val progress = container.watchProgress.fractions.collectAsState().value[item.id]
     var menu by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -129,7 +138,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
             .combinedClickable(onClick = onClick, onLongClick = { menu = true })
             .padding(bottom = 16.dp)
     ) {
-        Thumbnail(item.thumbnailUrl, item.durationSeconds, item.isLive, Modifier.fillMaxWidth(), corner = 0)
+        Thumbnail(item.thumbnailUrl, item.durationSeconds, item.isLive, Modifier.fillMaxWidth(), progress = progress, corner = 0)
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.Top) {
             Avatar(item.channelAvatarUrl, name = item.channelName)
             Spacer(Modifier.width(12.dp))
@@ -150,7 +159,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            VideoMenuButton(item, menu) { menu = it }
+            VideoMenuButton(item, menu, hideable = hideable) { menu = it }
         }
     }
 }
@@ -193,8 +202,15 @@ fun VideoRow(
     }
 }
 
+/** [hideable]: a recommendation (Up next), so it offers "Not interested" and disappears once hidden. */
 @Composable
-fun VideoRow(item: VideoItem, onClick: () -> Unit) {
+fun VideoRow(item: VideoItem, hideable: Boolean = false, onClick: () -> Unit) {
+    val container = LocalContext.current.appContainer
+    if (hideable) {
+        val hidden by container.feedFilter.hidden.collectAsState()
+        if (!hidden.allows(item)) return
+    }
+    val progress = container.watchProgress.fractions.collectAsState().value[item.id]
     var menu by remember { mutableStateOf(false) }
     VideoRow(
         title = item.title,
@@ -204,7 +220,8 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit) {
         durationSeconds = item.durationSeconds,
         isLive = item.isLive,
         onClick = onClick,
+        progress = progress,
         onLongClick = { menu = true },
-        trailing = { VideoMenuButton(item, menu) { menu = it } },
+        trailing = { VideoMenuButton(item, menu, hideable = hideable) { menu = it } },
     )
 }

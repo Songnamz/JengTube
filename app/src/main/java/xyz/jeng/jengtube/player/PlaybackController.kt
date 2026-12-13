@@ -61,9 +61,35 @@ data class VideoDetails(
     val isLive: Boolean,
     val related: List<VideoItem>,
     val chapters: List<Chapter> = emptyList(),
+    val storyboard: Storyboard? = null,
 )
 
 data class Chapter(val title: String, val startMs: Long, val thumbnailUrl: String?)
+
+/**
+ * YouTube's preview frames: sprite pages of [perRow] x [perColumn] frames of [frameWidth] x
+ * [frameHeight] px, one frame every [msPerFrame].
+ */
+data class Storyboard(
+    val pageUrls: List<String>,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val frameCount: Int,
+    val msPerFrame: Int,
+    val perRow: Int,
+    val perColumn: Int,
+) {
+    /** The sprite page and the frame's top-left corner in it, for [positionMs]. */
+    fun frameAt(positionMs: Long): Triple<String, Int, Int>? {
+        if (frameCount <= 0) return null
+        val index = (positionMs / msPerFrame).toInt().coerceIn(0, frameCount - 1)
+        val perPage = perRow * perColumn
+        val page = index / perPage
+        val url = pageUrls.getOrNull(page) ?: return null
+        val inPage = index % perPage
+        return Triple(url, (inPage % perRow) * frameWidth, (inPage / perRow) * frameHeight)
+    }
+}
 
 enum class PlayerMode { NATIVE, WEB }
 
@@ -817,9 +843,12 @@ class PlaybackController(
     }
 
     /** The first queued video, else the first related video that wasn't played recently. */
+    /** Kept out of autoplay: videos marked "Not interested" and channels you don't want (set by AppContainer). */
+    var allows: (VideoItem) -> Boolean = { true }
+
     private fun updateUpNext() {
         _state.update { s ->
-            val related = s.details?.related.orEmpty()
+            val related = s.details?.related.orEmpty().filter(allows)
             val next = s.queue.firstOrNull()
                 ?: related.firstOrNull { it.id !in recentIds && !it.isLive }
                 ?: related.firstOrNull { !it.isLive }
@@ -840,6 +869,15 @@ class PlaybackController(
         if (_state.value.videoId == null) { play(item.url, item); return }
         if (item.id == _state.value.videoId) return
         _state.update { s -> s.copy(queue = s.queue.filter { it.id != item.id } + item) }
+        updateUpNext()
+    }
+
+    /** Plays [items] in order (or shuffled): the first now, the rest as the queue. */
+    fun playAll(items: List<VideoItem>, shuffle: Boolean, preferAudio: Boolean = false) {
+        val list = (if (shuffle) items.shuffled() else items).distinctBy { it.id }
+        val first = list.firstOrNull() ?: return
+        play(first.url, first, preferAudio = preferAudio)
+        _state.update { it.copy(queue = list.drop(1)) }
         updateUpNext()
     }
 
@@ -1010,7 +1048,9 @@ class PlaybackController(
         val s = _state.value
         val videoId = s.videoId ?: return
         if (s.loading) return
-        val position = if (finished) 0L else activePlayer.currentPosition
+        // A finished video keeps its full length as the position: the thumbnail shows it as watched,
+        // and playing it again still starts from the beginning (too close to the end to resume).
+        val position = if (finished) activePlayer.duration.takeIf { it > 0 } ?: 0L else activePlayer.currentPosition
         scope.launch { watchHistory.updatePosition(videoId, position, System.currentTimeMillis()) }
     }
 
@@ -1106,6 +1146,11 @@ class PlaybackController(
         isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
         related = relatedItems.toVideoItems(),
         chapters = streamSegments.orEmpty().map { Chapter(it.title.orEmpty(), it.startTimeSeconds * 1000L, it.previewUrl) },
+        // The sharpest set of preview frames YouTube offers, for the picture above the seek bar.
+        storyboard = runCatching { previewFrames.orEmpty() }.getOrDefault(emptyList())
+            .filter { it.urls.isNotEmpty() && it.durationPerFrame > 0 && it.framesPerPageX > 0 && it.framesPerPageY > 0 }
+            .maxByOrNull { it.frameWidth }
+            ?.let { Storyboard(it.urls, it.frameWidth, it.frameHeight, it.totalCount, it.durationPerFrame, it.framesPerPageX, it.framesPerPageY) },
     )
 
     private fun StreamInfo.toMetadata(): MediaMetadata = MediaMetadata.Builder()

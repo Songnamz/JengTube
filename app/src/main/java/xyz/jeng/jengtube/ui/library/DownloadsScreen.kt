@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.db.DownloadEntry
 import xyz.jeng.jengtube.ui.components.MessageBox
 import xyz.jeng.jengtube.ui.components.VideoRow
@@ -62,7 +63,23 @@ fun DownloadsScreen(audio: Boolean, onBack: () -> Unit, onPlay: (DownloadEntry) 
             )
             return@Scaffold
         }
+        val playback = LocalContext.current.appContainer.playback
+        val finished = list.orEmpty().filter { it.isDone }.distinctBy { it.videoId }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
+            if (finished.size > 1) {
+                item {
+                    PlayAllRow { shuffle ->
+                        val items = finished.map { d ->
+                            VideoItem(
+                                url = d.url, id = d.videoId, title = d.title, thumbnailUrl = d.thumbnailUrl,
+                                channelName = d.channelName, channelUrl = null, channelAvatarUrl = null, viewCount = -1,
+                                durationSeconds = d.durationSeconds, uploadedText = null, isLive = false,
+                            )
+                        }
+                        playback.playAll(items, shuffle, preferAudio = audio)
+                    }
+                }
+            }
             items(list.orEmpty(), key = { it.downloadId }) { entry ->
                 Column {
                     VideoRow(

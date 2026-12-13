@@ -2,7 +2,8 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    # Other branches build too (to check a change compiles) but only main and tags publish a release.
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -81,7 +82,7 @@ jobs:
           path: dist/*.apk
 
       - name: Write release notes
-        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
+        if: steps.keystore.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
@@ -106,7 +107,7 @@ jobs:
           cat dist/update.json
 
       - name: Publish GitHub Release
-        if: steps.keystore.outputs.signed == 'true' && github.event_name != 'pull_request'
+        if: steps.keystore.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}

@@ -9,6 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.collectAsState
+import xyz.jeng.jengtube.data.toVideoItem
+import xyz.jeng.jengtube.ui.components.ContinueWatchingRow
+import xyz.jeng.jengtube.ui.components.FeedGrid
+import xyz.jeng.jengtube.ui.components.fullWidthItem
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -330,8 +339,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val container = LocalContext.current.appContainer
     val vm = viewModel { HomeViewModel(container) }
-    val listState = rememberLazyListState()
-    LaunchedEffect(vm.feedVersion) { if (vm.feedVersion > 0) listState.scrollToItem(0) }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(vm.feedVersion) { if (vm.feedVersion > 0) gridState.scrollToItem(0) }
+    val hidden by container.feedFilter.hidden.collectAsState()
+    val unfinished by container.watchProgress.unfinished.collectAsState()
+    val forYou = vm.selected.kioskId == YoutubeRepository.FOR_YOU
 
     Scaffold(topBar = { MainTopBar(onSearch, onSettings) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -353,20 +365,26 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
             }
             PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 // Always a scrollable list, so pull-to-refresh works even on the empty/error screens.
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp)) {
+                FeedGrid(gridState, Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp)) { viewport ->
+                    if (forYou && unfinished.isNotEmpty() && !vm.loading) {
+                        fullWidthItem("continue") {
+                            ContinueWatchingRow(unfinished) { entry -> onPlay(entry.toVideoItem()) }
+                        }
+                    }
+                    val shown = vm.items.filter(hidden::allows)
                     when {
-                        vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
-                        vm.error != null -> item {
-                            Box(Modifier.fillParentMaxSize()) {
+                        vm.loading -> fullWidthItem { Box(Modifier.fillMaxWidth().height(viewport)) { LoadingBox() } }
+                        vm.error != null -> fullWidthItem {
+                            Box(Modifier.fillMaxWidth().height(viewport)) {
                                 MessageBox(tr("Couldn't load videos"), vm.error, actionLabel = tr("Retry"), onAction = vm::refresh)
                             }
                         }
-                        vm.items.isEmpty() -> item {
-                            Box(Modifier.fillParentMaxSize()) { MessageBox(tr("Nothing here right now"), tr("Pull down to refresh.")) }
+                        shown.isEmpty() -> fullWidthItem {
+                            Box(Modifier.fillMaxWidth().height(viewport)) { MessageBox(tr("Nothing here right now"), tr("Pull down to refresh.")) }
                         }
                         else -> {
                             vm.note?.let { message ->
-                                item {
+                                fullWidthItem {
                                     Text(
                                         message,
                                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
@@ -375,7 +393,7 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
                                     )
                                 }
                             }
-                            items(vm.items, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+                            items(shown, key = { it.id }) { item -> VideoCard(item, hideable = true) { onPlay(item) } }
                         }
                     }
                 }

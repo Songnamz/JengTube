@@ -11,8 +11,10 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(context)
     val youtube = YoutubeRepository()
     val homeCache = xyz.jeng.jengtube.data.HomeCache(context.filesDir)
+    val feedFilter = xyz.jeng.jengtube.data.FeedFilter(context.applicationContext)
     val errorLog = database.errorLogDao()
     val watchHistory = database.watchHistoryDao()
+    val watchProgress = xyz.jeng.jengtube.data.WatchProgress(watchHistory)
     val searchHistory = database.searchHistoryDao()
     val fallbackVideos = database.fallbackVideoDao()
     val uploadNotifications = database.uploadNotificationDao()
@@ -27,7 +29,7 @@ class AppContainer(context: Context) {
     )
     val playback = xyz.jeng.jengtube.player.PlaybackController(
         context.applicationContext, youtube, settings, watchHistory, errorLog, fallbackVideos, downloads, { sponsorBlock },
-    )
+    ).also { it.allows = feedFilter::allows }
 }
 
 val Context.appContainer: AppContainer

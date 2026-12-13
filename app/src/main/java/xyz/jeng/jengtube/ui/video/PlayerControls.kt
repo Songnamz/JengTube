@@ -321,6 +321,12 @@ private fun ControlsLayer(
         }
 
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 12.dp)) {
+            // While dragging the seek bar: a picture of where it will land.
+            val drag = dragging
+            val storyboard = state.details?.storyboard
+            if (drag != null && storyboard != null && progress.duration > 0) {
+                SeekPreview(storyboard, (drag * progress.duration).toLong(), drag, Modifier.padding(bottom = 6.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shown = dragging?.let { (it * progress.duration).toLong() } ?: progress.position
                 Text(
