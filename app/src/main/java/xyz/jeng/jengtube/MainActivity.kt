@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -53,7 +54,26 @@ class MainActivity : ComponentActivity() {
     private val pipListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED)) updatePipParams()
+            if (events.containsAny(
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                )
+            ) updateKeepScreenOn()
         }
+    }
+
+    /**
+     * Keeps the screen on (no dimming, no sleep) while a video plays or is loading to play.
+     * Pausing, ending or closing the video lets the phone's normal screen timeout apply again.
+     * The power button still turns the screen off.
+     */
+    private fun updateKeepScreenOn() {
+        val p = playback.activePlayer
+        val playing = playback.state.value.hasVideo && p.playWhenReady &&
+            (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+        if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun onResume() {
@@ -88,7 +108,7 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch { appContainer.settings.settings.collect { settings = it; updatePipParams() } }
-        lifecycleScope.launch { playback.state.collect { updatePipParams() } }
+        lifecycleScope.launch { playback.state.collect { updatePipParams(); updateKeepScreenOn() } }
         playback.player.addListener(pipListener)
         playback.web.player.addListener(pipListener)
 
