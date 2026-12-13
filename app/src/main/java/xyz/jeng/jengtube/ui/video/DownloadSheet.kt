@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,11 +47,11 @@ fun sizeText(bytes: Long): String = when {
     else -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
 }
 
-fun qualityText(entry: DownloadEntry) = if (entry.audioOnly) "Audio only" else entry.quality
+fun qualityText(entry: DownloadEntry) = if (entry.audioOnly) tr("Audio only") else entry.quality
 
 /** Where the file is, in words. */
 fun placeText(entry: DownloadEntry) =
-    if (entry.filePath?.startsWith("content://") == true) "Music/JengTube on your phone" else "In JengTube (You → Downloads)"
+    if (entry.filePath?.startsWith("content://") == true) tr("Music/JengTube on your phone") else tr("In JengTube (You → Downloads)")
 
 /**
  * Pick a quality to save the current video. A video can have one video download and one audio
@@ -66,11 +68,11 @@ fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDism
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp).verticalScroll(rememberScrollState())) {
-            Text("Download", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(tr("Download"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             entries.forEach { e -> SavedEntry(e, itemColors) }
             if (entries.isNotEmpty()) {
                 Text(
-                    "Save (a new video quality replaces the saved video):",
+                    tr("Save (a new video quality replaces the saved video):"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
@@ -82,9 +84,9 @@ fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDism
                 ListItem(
                     headlineContent = { Text(option.label) },
                     supportingContent = when {
-                        saved?.isDone == true -> { { Text("Saved") } }
-                        saved != null -> { { Text("Downloading…") } }
-                        else -> sizeText(option.size).takeIf { it.isNotEmpty() }?.let { { Text("About $it") } }
+                        saved?.isDone == true -> { { Text(tr("Saved")) } }
+                        saved != null -> { { Text(tr("Downloading…")) } }
+                        else -> sizeText(option.size).takeIf { it.isNotEmpty() }?.let { { Text(tr("About %s", it)) } }
                     },
                     leadingContent = { Icon(if (audio) Icons.Outlined.Headphones else Icons.Outlined.Movie, null) },
                     trailingContent = { if (saved?.isDone == true) Icon(Icons.Outlined.DownloadDone, null) },
@@ -102,34 +104,34 @@ fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDism
 @Composable
 private fun SavedEntry(e: DownloadEntry, itemColors: androidx.compose.material3.ListItemColors) {
     val downloads = LocalContext.current.appContainer.downloads
-    val kind = if (e.audioOnly) "Audio" else "Video ${e.quality}"
+    val kind = if (e.audioOnly) tr("Audio") else tr("Video %s", e.quality)
     when {
         e.isDone -> ListItem(
-            headlineContent = { Text("$kind saved") },
+            headlineContent = { Text(tr("%s saved", kind)) },
             supportingContent = { Text(listOf(sizeText(e.bytesTotal), placeText(e)).filter { it.isNotEmpty() }.joinToString(" · ")) },
             leadingContent = { Icon(Icons.Outlined.DownloadDone, null) },
             trailingContent = {
-                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Delete") }
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, tr("Delete")) }
             },
             colors = itemColors,
         )
         e.isActive -> ListItem(
             headlineContent = {
-                Text(if (e.status == DownloadEntry.QUEUED) "$kind · waiting…" else "$kind · ${(e.progress * 100).toInt()}%")
+                Text(if (e.status == DownloadEntry.QUEUED) tr("%s · waiting…", kind) else "$kind · ${(e.progress * 100).toInt()}%")
             },
             supportingContent = { LinearProgressIndicator(progress = { e.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) },
             leadingContent = { Icon(if (e.audioOnly) Icons.Outlined.Headphones else Icons.Outlined.Movie, null) },
             trailingContent = {
-                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Cancel") }
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, tr("Cancel")) }
             },
             colors = itemColors,
         )
         else -> ListItem(
-            headlineContent = { Text("$kind · download failed") },
-            supportingContent = { Text((e.error ?: "Unknown error") + "\nTap to try again", maxLines = 3) },
+            headlineContent = { Text(tr("%s · download failed", kind)) },
+            supportingContent = { Text((e.error ?: tr("Unknown error")) + "\n" + tr("Tap to try again"), maxLines = 3) },
             leadingContent = { Icon(Icons.Outlined.Refresh, null) },
             trailingContent = {
-                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Delete") }
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, tr("Delete")) }
             },
             colors = itemColors,
             modifier = Modifier.clickable { downloads.retry(e.downloadId) },

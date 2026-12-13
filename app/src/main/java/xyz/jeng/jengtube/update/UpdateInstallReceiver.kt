@@ -19,7 +19,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit // the app is being replaced
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    ?: if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "Install cancelled" else "Install failed ($status)"
+                    ?: if (status == PackageInstaller.STATUS_FAILURE_ABORTED) tr("Install cancelled") else tr("Install failed (%s)", status)
                 context.appContainer.updater.onInstallFailed(message)
             }
         }

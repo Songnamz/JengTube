@@ -298,10 +298,10 @@ class YoutubeDataApi(private val account: GoogleAccount) {
         val error = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
         val reason = error?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason").orEmpty()
         return when (reason) {
-            "quotaExceeded" -> "Today's YouTube API quota is used up. It resets at midnight Pacific time."
+            "quotaExceeded" -> tr("Today's YouTube API quota is used up. It resets at midnight Pacific time.")
             "accessNotConfigured", "SERVICE_DISABLED" -> "YouTube Data API v3 isn't enabled in your Google Cloud project (see SETUP.md)."
-            "subscriptionDuplicate" -> "Already subscribed."
-            "playlistItemsNotAccessible", "playlistNotFound" -> "That playlist can't be opened."
+            "subscriptionDuplicate" -> tr("Already subscribed.")
+            "playlistItemsNotAccessible", "playlistNotFound" -> tr("That playlist can't be opened.")
             else -> error?.optString("message")?.ifEmpty { null } ?: "YouTube answered $code"
         }
     }

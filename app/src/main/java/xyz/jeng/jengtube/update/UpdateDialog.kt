@@ -25,10 +25,10 @@ fun UpdateDialog(updater: Updater) {
         is UpdateState.Available -> if (s.info.versionCode != updater.dismissedVersion) {
             AlertDialog(
                 onDismissRequest = updater::dismiss,
-                title = { Text("Update available") },
+                title = { Text(tr("Update available")) },
                 text = {
                     Column {
-                        Text("JengTube ${s.info.versionName} is ready." + sizeText(s.info.sizeBytes))
+                        Text(tr("JengTube %s is ready.", s.info.versionName) + sizeText(s.info.sizeBytes))
                         if (s.info.notes.isNotBlank()) {
                             Text(
                                 s.info.notes,
@@ -39,13 +39,13 @@ fun UpdateDialog(updater: Updater) {
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { updater.download(s.info) }) { Text("Update") } },
-                dismissButton = { TextButton(onClick = updater::dismiss) { Text("Later") } },
+                confirmButton = { TextButton(onClick = { updater.download(s.info) }) { Text(tr("Update")) } },
+                dismissButton = { TextButton(onClick = updater::dismiss) { Text(tr("Later")) } },
             )
         }
         is UpdateState.Downloading -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("Downloading update") },
+            title = { Text(tr("Downloading update")) },
             text = {
                 Column {
                     LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
@@ -56,35 +56,35 @@ fun UpdateDialog(updater: Updater) {
         )
         is UpdateState.Installing -> AlertDialog(
             onDismissRequest = updater::dismiss,
-            title = { Text("Installing") },
-            text = { Text("Confirm on the next screen if Android asks. JengTube restarts when it's done.") },
-            confirmButton = { TextButton(onClick = updater::dismiss) { Text("OK") } },
+            title = { Text(tr("Installing")) },
+            text = { Text(tr("Confirm on the next screen if Android asks. JengTube restarts when it's done.")) },
+            confirmButton = { TextButton(onClick = updater::dismiss) { Text(tr("OK")) } },
         )
         is UpdateState.NeedsPermission -> AlertDialog(
             onDismissRequest = updater::dismiss,
-            title = { Text("One-time permission") },
-            text = { Text("To install updates itself, JengTube needs \"Install unknown apps\". Turn it on, then come back; the update continues.") },
-            confirmButton = { TextButton(onClick = updater::openInstallPermissionSettings) { Text("Open settings") } },
-            dismissButton = { TextButton(onClick = updater::dismiss) { Text("Cancel") } },
+            title = { Text(tr("One-time permission")) },
+            text = { Text(tr("To install updates itself, JengTube needs \"Install unknown apps\". Turn it on, then come back; the update continues.")) },
+            confirmButton = { TextButton(onClick = updater::openInstallPermissionSettings) { Text(tr("Open settings")) } },
+            dismissButton = { TextButton(onClick = updater::dismiss) { Text(tr("Cancel")) } },
         )
         is UpdateState.Failed -> AlertDialog(
             onDismissRequest = updater::dismiss,
-            title = { Text("Update failed") },
+            title = { Text(tr("Update failed")) },
             text = { Text(s.message) },
             confirmButton = {
                 if (s.info != null) {
-                    TextButton(onClick = { updater.download(s.info) }) { Text("Try again") }
+                    TextButton(onClick = { updater.download(s.info) }) { Text(tr("Try again")) }
                 } else {
-                    TextButton(onClick = { updater.check() }) { Text("Try again") }
+                    TextButton(onClick = { updater.check() }) { Text(tr("Try again")) }
                 }
             },
-            dismissButton = { TextButton(onClick = updater::dismiss) { Text("Close") } },
+            dismissButton = { TextButton(onClick = updater::dismiss) { Text(tr("Close")) } },
         )
         UpdateState.UpToDate -> AlertDialog(
             onDismissRequest = updater::dismiss,
-            title = { Text("Up to date") },
-            text = { Text("You have the latest JengTube.") },
-            confirmButton = { TextButton(onClick = updater::dismiss) { Text("OK") } },
+            title = { Text(tr("Up to date")) },
+            text = { Text(tr("You have the latest JengTube.")) },
+            confirmButton = { TextButton(onClick = updater::dismiss) { Text(tr("OK")) } },
         )
         UpdateState.Idle, UpdateState.Checking -> Unit
     }

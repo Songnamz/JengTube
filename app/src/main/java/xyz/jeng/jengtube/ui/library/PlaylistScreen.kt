@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,15 +48,15 @@ fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             )
         },
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         when {
-            error != null -> MessageBox("Couldn't open this playlist", error, modifier = modifier)
+            error != null -> MessageBox(tr("Couldn't open this playlist"), error, modifier = modifier)
             videos == null -> LoadingBox(modifier)
-            videos!!.isEmpty() -> MessageBox("No videos here yet", null, modifier = modifier)
+            videos!!.isEmpty() -> MessageBox(tr("No videos here yet"), null, modifier = modifier)
             else -> LazyColumn(modifier) {
                 items(videos!!, key = { it.id }) { item ->
                     VideoRow(item) { onPlay(item) }

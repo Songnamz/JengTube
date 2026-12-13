@@ -81,11 +81,11 @@ import xyz.jeng.jengtube.ui.video.WebSlots
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val TABS = listOf(
-    Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab("subscriptions", "Subscriptions", Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
-    Tab("notifications", "Notifications", Icons.Outlined.Notifications, Icons.Filled.Notifications),
+    Tab("home", tr("Home"), Icons.Outlined.Home, Icons.Filled.Home),
+    Tab("subscriptions", tr("Subscriptions"), Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
+    Tab("notifications", tr("Notifications"), Icons.Outlined.Notifications, Icons.Filled.Notifications),
     // "You": drawn with the profile picture when signed in (see the bar below).
-    Tab("library", "You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
+    Tab("library", tr("You"), Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
 )
 
 private fun WatchHistoryEntry.toPreview() = VideoItem(

@@ -22,6 +22,7 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        xyz.jeng.jengtube.i18n.I18n.init(this)
 
         val downloader = DownloaderImpl.init()
         val locale = Locale.getDefault()

@@ -55,7 +55,7 @@ fun Thumbnail(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        val badge = if (isLive) "LIVE" else Format.duration(durationSeconds)
+        val badge = if (isLive) tr("LIVE") else Format.duration(durationSeconds)
         if (badge.isNotEmpty()) {
             Text(
                 badge,

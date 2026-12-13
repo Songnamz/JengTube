@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.notifications
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,9 +64,8 @@ fun NotificationsScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSet
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (account !is AccountState.SignedIn) {
                 SignInPrompt(
-                    title = "New videos from your channels",
-                    body = "Sign in with Google and JengTube checks your subscriptions every couple of hours, " +
-                        "and lets you know when they upload.",
+                    title = tr("New videos from your channels"),
+                    body = tr("Sign in with Google and JengTube checks your subscriptions every couple of hours, and lets you know when they upload."),
                 )
             } else {
                 NotificationsList(onPlay)
@@ -112,8 +113,8 @@ private fun NotificationsList(onPlay: (VideoItem) -> Unit) {
                         item {
                             Box(Modifier.fillParentMaxSize()) {
                                 MessageBox(
-                                    if (refreshing) "Checking your channels…" else "No new videos",
-                                    "New uploads from channels you subscribe to show up here. Pull down to check now.",
+                                    if (refreshing) tr("Checking your channels…") else tr("No new videos"),
+                                    tr("New uploads from channels you subscribe to show up here. Pull down to check now."),
                                 )
                             }
                         }
@@ -176,8 +177,8 @@ private fun UploadNotification.toVideoItem() = VideoItem(
 private fun ago(epochMillis: Long): String {
     val seconds = Duration.between(Instant.ofEpochMilli(epochMillis), Instant.now()).seconds.coerceAtLeast(0)
     return when {
-        seconds < 3600 -> "${(seconds / 60).coerceAtLeast(1)} min ago"
-        seconds < 86_400 -> "${seconds / 3600} h ago"
-        else -> "${seconds / 86_400} d ago"
+        seconds < 3600 -> tr("%d min ago", (seconds / 60).coerceAtLeast(1))
+        seconds < 86_400 -> tr("%d h ago", seconds / 3600)
+        else -> tr("%d d ago", seconds / 86_400)
     }
 }

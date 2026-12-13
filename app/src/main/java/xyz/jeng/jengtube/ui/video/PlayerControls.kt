@@ -261,10 +261,10 @@ private fun ControlsLayer(
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) {
         Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (fullscreen) onToggleFullscreen() else onCollapse() }) {
-                Icon(Icons.Outlined.KeyboardArrowDown, "Minimize", tint = Color.White)
+                Icon(Icons.Outlined.KeyboardArrowDown, tr("Minimize"), tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = Color.White) }
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, tr("Settings"), tint = Color.White) }
         }
 
         Row(
@@ -275,13 +275,13 @@ private fun ControlsLayer(
             IconButton(onClick = { controller.playPrevious(); onInteract() }) {
                 Icon(
                     Icons.Filled.SkipPrevious,
-                    "Previous",
+                    tr("Previous"),
                     tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.4f),
                     modifier = Modifier.size(30.dp),
                 )
             }
             IconButton(onClick = { player.seekBack(); onInteract() }) {
-                Icon(Icons.Outlined.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Replay10, tr("Back 10 seconds"), tint = Color.White, modifier = Modifier.size(32.dp))
             }
             IconButton(
                 onClick = {
@@ -302,16 +302,16 @@ private fun ControlsLayer(
                 if (progress.buffering && progress.playWhenReady) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(44.dp))
                 } else {
-                    Icon(icon, "Play or pause", tint = Color.White, modifier = Modifier.size(52.dp))
+                    Icon(icon, tr("Play or pause"), tint = Color.White, modifier = Modifier.size(52.dp))
                 }
             }
             IconButton(onClick = { player.seekForward(); onInteract() }) {
-                Icon(Icons.Outlined.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Forward10, tr("Forward 10 seconds"), tint = Color.White, modifier = Modifier.size(32.dp))
             }
             IconButton(onClick = { controller.playNext(); onInteract() }, enabled = state.upNext != null) {
                 Icon(
                     Icons.Filled.SkipNext,
-                    "Next",
+                    tr("Next"),
                     tint = if (state.upNext != null) Color.White else Color.White.copy(alpha = 0.4f),
                     modifier = Modifier.size(30.dp),
                 )
@@ -322,7 +322,7 @@ private fun ControlsLayer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shown = dragging?.let { (it * progress.duration).toLong() } ?: progress.position
                 Text(
-                    if (progress.duration > 0) "${Format.millis(shown)} / ${Format.millis(progress.duration)}" else "LIVE",
+                    if (progress.duration > 0) "${Format.millis(shown)} / ${Format.millis(progress.duration)}" else tr("LIVE"),
                     color = Color.White,
                     fontSize = 12.sp,
                 )
@@ -342,7 +342,7 @@ private fun ControlsLayer(
                 IconButton(onClick = onToggleFullscreen) {
                     Icon(
                         if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                        "Fullscreen",
+                        tr("Fullscreen"),
                         tint = Color.White,
                     )
                 }
@@ -385,7 +385,7 @@ private fun ErrorOverlay(message: String, onRetry: () -> Unit, onWeb: () -> Unit
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("This video couldn't play", color = Color.White, fontSize = 16.sp)
+        Text(tr("This video couldn't play"), color = Color.White, fontSize = 16.sp)
         Text(
             message,
             color = Color.White.copy(alpha = 0.75f),
@@ -395,9 +395,9 @@ private fun ErrorOverlay(message: String, onRetry: () -> Unit, onWeb: () -> Unit
             modifier = Modifier.padding(vertical = 8.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onRetry) { Text("Retry") }
-            Button(onClick = onWeb) { Text("Web player") }
-            OutlinedButton(onClick = { copyText(context, message) }) { Text("Copy", color = Color.White) }
+            Button(onClick = onRetry) { Text(tr("Retry")) }
+            Button(onClick = onWeb) { Text(tr("Web player")) }
+            OutlinedButton(onClick = { copyText(context, message) }) { Text(tr("Copy"), color = Color.White) }
         }
     }
 }
@@ -405,7 +405,7 @@ private fun ErrorOverlay(message: String, onRetry: () -> Unit, onWeb: () -> Unit
 private fun copyText(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("JengTube error", text))
-    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, tr("Copied"), Toast.LENGTH_SHORT).show()
 }
 
 
@@ -446,7 +446,7 @@ private fun WebPlayerBox(
                 .size(36.dp)
                 .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
         ) {
-            Icon(Icons.Outlined.KeyboardArrowDown, "Minimize", tint = Color.White)
+            Icon(Icons.Outlined.KeyboardArrowDown, tr("Minimize"), tint = Color.White)
         }
         // JengTube's own settings (YouTube's gear is hidden: its menu doesn't work in the app).
         IconButton(
@@ -457,7 +457,7 @@ private fun WebPlayerBox(
                 .size(36.dp)
                 .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
         ) {
-            Icon(Icons.Outlined.Settings, "Settings", tint = Color.White)
+            Icon(Icons.Outlined.Settings, tr("Settings"), tint = Color.White)
         }
         SkipBadge(controller, state, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp))
     }

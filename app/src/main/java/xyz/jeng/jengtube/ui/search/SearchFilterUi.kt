@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.search
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,32 +60,32 @@ import xyz.jeng.jengtube.ui.components.Avatar
 import xyz.jeng.jengtube.ui.theme.Surface2
 
 fun typeLabel(t: SearchType) = when (t) {
-    SearchType.VIDEOS -> "Videos"
-    SearchType.CHANNELS -> "Channels"
-    SearchType.PLAYLISTS -> "Playlists"
+    SearchType.VIDEOS -> tr("Videos")
+    SearchType.CHANNELS -> tr("Channels")
+    SearchType.PLAYLISTS -> tr("Playlists")
 }
 
 fun durationLabel(d: SearchDuration) = when (d) {
-    SearchDuration.ANY -> "Any length"
-    SearchDuration.UNDER_4 -> "Under 4 minutes"
-    SearchDuration.FROM_4_TO_20 -> "4–20 minutes"
-    SearchDuration.OVER_20 -> "Over 20 minutes"
+    SearchDuration.ANY -> tr("Any length")
+    SearchDuration.UNDER_4 -> tr("Under 4 minutes")
+    SearchDuration.FROM_4_TO_20 -> tr("4–20 minutes")
+    SearchDuration.OVER_20 -> tr("Over 20 minutes")
 }
 
 fun uploadLabel(u: SearchUploadDate) = when (u) {
-    SearchUploadDate.ANY -> "Any time"
-    SearchUploadDate.HOUR -> "Last hour"
-    SearchUploadDate.TODAY -> "Today"
-    SearchUploadDate.WEEK -> "This week"
-    SearchUploadDate.MONTH -> "This month"
-    SearchUploadDate.YEAR -> "This year"
+    SearchUploadDate.ANY -> tr("Any time")
+    SearchUploadDate.HOUR -> tr("Last hour")
+    SearchUploadDate.TODAY -> tr("Today")
+    SearchUploadDate.WEEK -> tr("This week")
+    SearchUploadDate.MONTH -> tr("This month")
+    SearchUploadDate.YEAR -> tr("This year")
 }
 
 fun sortLabel(s: SearchSort) = when (s) {
-    SearchSort.RELEVANCE -> "Relevance"
-    SearchSort.UPLOAD_DATE -> "Upload date"
-    SearchSort.VIEWS -> "View count"
-    SearchSort.RATING -> "Rating"
+    SearchSort.RELEVANCE -> tr("Relevance")
+    SearchSort.UPLOAD_DATE -> tr("Upload date")
+    SearchSort.VIEWS -> tr("View count")
+    SearchSort.RATING -> tr("Rating")
 }
 
 private val chipColors @Composable get() = FilterChipDefaults.filterChipColors(
@@ -103,7 +105,7 @@ fun FilterChips(filters: SearchFilters, onChange: (SearchFilters) -> Unit, onMor
             FilterChip(
                 selected = filters.activeCount > 0,
                 onClick = onMore,
-                label = { Text(if (filters.activeCount > 0) "Filters · ${filters.activeCount}" else "Filters") },
+                label = { Text(if (filters.activeCount > 0) tr("Filters · %d", filters.activeCount) else tr("Filters")) },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)) },
                 colors = chipColors,
             )
@@ -132,17 +134,17 @@ fun SearchFilterSheet(current: SearchFilters, onApply: (SearchFilters) -> Unit, 
                 .padding(bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Search filters", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { draft = SearchFilters() }) { Text("Reset") }
+                Text(tr("Search filters"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { draft = SearchFilters() }) { Text(tr("Reset")) }
             }
-            Group("Type", SearchType.entries, draft.type, ::typeLabel) { draft = draft.copy(type = it) }
+            Group(tr("Type"), SearchType.entries, draft.type, ::typeLabel) { draft = draft.copy(type = it) }
             val videos = draft.type == SearchType.VIDEOS
-            Group("Duration", SearchDuration.entries, draft.duration, ::durationLabel, enabled = videos) { draft = draft.copy(duration = it) }
-            Group("Upload date", SearchUploadDate.entries, draft.uploadDate, ::uploadLabel, enabled = videos) { draft = draft.copy(uploadDate = it) }
-            Group("Sort by", SearchSort.entries, draft.sort, ::sortLabel) { draft = draft.copy(sort = it) }
+            Group(tr("Duration"), SearchDuration.entries, draft.duration, ::durationLabel, enabled = videos) { draft = draft.copy(duration = it) }
+            Group(tr("Upload date"), SearchUploadDate.entries, draft.uploadDate, ::uploadLabel, enabled = videos) { draft = draft.copy(uploadDate = it) }
+            Group(tr("Sort by"), SearchSort.entries, draft.sort, ::sortLabel) { draft = draft.copy(sort = it) }
             if (!videos) {
                 Text(
-                    "Duration and upload date apply to videos only.",
+                    tr("Duration and upload date apply to videos only."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -154,7 +156,7 @@ fun SearchFilterSheet(current: SearchFilters, onApply: (SearchFilters) -> Unit, 
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            ) { Text("Apply") }
+            ) { Text(tr("Apply")) }
         }
     }
 }
@@ -204,7 +206,7 @@ fun ChannelResultRow(channel: SearchResult.Channel, onClick: () -> Unit) {
             Text(
                 Format.metaLine(
                     Format.subscribers(channel.subscriberCount),
-                    if (channel.videoCount > 0) "${Format.compactNumber(channel.videoCount)} videos" else null,
+                    if (channel.videoCount > 0) tr("%s videos", Format.compactNumber(channel.videoCount)) else null,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -265,7 +267,7 @@ fun PlaylistResultRow(playlist: SearchResult.Playlist, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(playlist.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                Format.metaLine(playlist.channelName, "Playlist"),
+                Format.metaLine(playlist.channelName, tr("Playlist")),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

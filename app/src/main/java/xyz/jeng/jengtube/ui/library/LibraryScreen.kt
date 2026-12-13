@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -111,10 +113,10 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("You") },
+                title = { Text(tr("You")) },
                 actions = {
-                    IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
-                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+                    IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = tr("Search")) }
+                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = tr("Settings")) }
                 },
             )
         },
@@ -132,7 +134,7 @@ fun LibraryScreen(
                         Column(Modifier.padding(start = 16.dp)) {
                             Text(profile.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                email ?: "Signed in with Google",
+                                email ?: tr("Signed in with Google"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -146,10 +148,10 @@ fun LibraryScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ProfileChip("Switch account") { accountSheet = true }
+                        ProfileChip(tr("Switch account")) { accountSheet = true }
                         val channelId = profile.channelId
                         if (channelId != null) {
-                            ProfileChip("View channel") { onOpenChannel("https://www.youtube.com/channel/$channelId") }
+                            ProfileChip(tr("View channel")) { onOpenChannel("https://www.youtube.com/channel/$channelId") }
                         }
                     }
                 }
@@ -161,8 +163,8 @@ fun LibraryScreen(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (history.isNotEmpty()) TextButton(onClick = onShowHistory) { Text("Show all") }
+                    Text(tr("History"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (history.isNotEmpty()) TextButton(onClick = onShowHistory) { Text(tr("Show all")) }
                 }
             }
             item {
@@ -170,7 +172,7 @@ fun LibraryScreen(
                     Box(Modifier.fillMaxWidth().height(150.dp))
                 } else if (history.isEmpty()) {
                     Text(
-                        "Videos you watch show up here, and continue where you left off.",
+                        tr("Videos you watch show up here, and continue where you left off."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -194,8 +196,8 @@ fun LibraryScreen(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Playlists", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onShowPlaylists) { Text("Show all") }
+                        Text(tr("Playlists"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onShowPlaylists) { Text(tr("Show all")) }
                     }
                 }
                 item {
@@ -204,12 +206,12 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "liked") {
-                            PlaylistCard(title = "Liked videos", subtitle = "Videos you liked", thumbnailUrl = null, liked = true) {
-                                onOpenPlaylist(LIKED, "Liked videos")
+                            PlaylistCard(title = tr("Liked videos"), subtitle = tr("Videos you liked"), thumbnailUrl = null, liked = true) {
+                                onOpenPlaylist(LIKED, tr("Liked videos"))
                             }
                         }
                         items(playlists.take(HISTORY_ROW_MAX), key = { "pl-" + it.id }) { playlist ->
-                            PlaylistCard(playlist.title, "${playlist.count} videos", playlist.thumbnailUrl, count = playlist.count) {
+                            PlaylistCard(playlist.title, tr("%d videos", playlist.count), playlist.thumbnailUrl, count = playlist.count) {
                                 onOpenPlaylist(playlist.id, playlist.title)
                             }
                         }
@@ -219,8 +221,8 @@ fun LibraryScreen(
                 item {
                     LibraryRow(
                         Icons.Outlined.AccountCircle,
-                        "Sign in with Google",
-                        "See your liked videos and playlists here",
+                        tr("Sign in with Google"),
+                        tr("See your liked videos and playlists here"),
                         modifier = Modifier.padding(top = 16.dp),
                     ) { container.account.signIn() }
                 }
@@ -229,7 +231,7 @@ fun LibraryScreen(
             // --- Downloads ---
             item {
                 Text(
-                    "Downloads",
+                    tr("Downloads"),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                 )
@@ -241,23 +243,23 @@ fun LibraryScreen(
                     val active = list.count { it.isActive }
                     val done = list.count { it.isDone }
                     return when {
-                        active > 0 && done > 0 -> "$done saved · $active downloading"
-                        active > 0 -> "$active downloading"
-                        done > 0 -> "$done saved"
+                        active > 0 && done > 0 -> tr("%1$d saved · %2$d downloading", done, active)
+                        active > 0 -> tr("%d downloading", active)
+                        done > 0 -> tr("%d saved", done)
                         else -> empty
                     }
                 }
                 Column {
                     LibraryRow(
                         Icons.Outlined.Movie,
-                        "Videos",
-                        summary(saved.filter { !it.audioOnly }, "Watch videos without internet"),
+                        tr("Videos"),
+                        summary(saved.filter { !it.audioOnly }, tr("Watch videos without internet")),
                         onClick = { onShowDownloads(false) },
                     )
                     LibraryRow(
                         Icons.Outlined.Headphones,
-                        "Audio",
-                        summary(saved.filter { it.audioOnly }, "Saved in Music/JengTube"),
+                        tr("Audio"),
+                        summary(saved.filter { it.audioOnly }, tr("Saved in Music/JengTube")),
                         onClick = { onShowDownloads(true) },
                     )
                 }
@@ -334,14 +336,14 @@ private fun AccountSheet(onDismiss: () -> Unit) {
     val current = (state as? AccountState.SignedIn)?.email ?: account.currentEmail
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text("Accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(tr("Accounts"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             accounts.forEach { saved ->
                 ListItem(
                     headlineContent = { Text(saved.name ?: saved.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { if (saved.name != null) Text(saved.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(saved.avatarUrl, size = 40, name = saved.name ?: saved.email) },
                     trailingContent = {
-                        if (saved.email == current) Icon(Icons.Filled.Check, "Current account")
+                        if (saved.email == current) Icon(Icons.Filled.Check, tr("Current account"))
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable {
@@ -351,7 +353,7 @@ private fun AccountSheet(onDismiss: () -> Unit) {
                 )
             }
             ListItem(
-                headlineContent = { Text("Add account") },
+                headlineContent = { Text(tr("Add account")) },
                 leadingContent = { Icon(Icons.Filled.PersonAdd, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable {
@@ -360,7 +362,7 @@ private fun AccountSheet(onDismiss: () -> Unit) {
                 },
             )
             ListItem(
-                headlineContent = { Text(if (current != null) "Sign out of $current" else "Sign out") },
+                headlineContent = { Text(if (current != null) tr("Sign out of %s", current) else tr("Sign out")) },
                 leadingContent = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable {
@@ -433,21 +435,21 @@ fun PlaylistsScreen(onBack: () -> Unit, onOpenPlaylist: (id: String, title: Stri
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Playlists") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text(tr("Playlists")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             )
         },
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         when {
-            error != null -> MessageBox("Couldn't load playlists", error, modifier = modifier)
+            error != null -> MessageBox(tr("Couldn't load playlists"), error, modifier = modifier)
             playlists == null -> xyz.jeng.jengtube.ui.components.LoadingBox(modifier)
             else -> LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
                 item(key = "liked") {
-                    PlaylistListRow("Liked videos", "Videos you liked", null, liked = true) { onOpenPlaylist(LIKED, "Liked videos") }
+                    PlaylistListRow(tr("Liked videos"), tr("Videos you liked"), null, liked = true) { onOpenPlaylist(LIKED, tr("Liked videos")) }
                 }
                 items(playlists!!, key = { it.id }) { playlist ->
-                    PlaylistListRow(playlist.title, "${playlist.count} videos", playlist.thumbnailUrl) {
+                    PlaylistListRow(playlist.title, tr("%d videos", playlist.count), playlist.thumbnailUrl) {
                         onOpenPlaylist(playlist.id, playlist.title)
                     }
                 }
@@ -495,12 +497,12 @@ fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("History") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text(tr("History")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                 actions = {
                     if (history.isNotEmpty()) {
                         IconButton(onClick = { scope.launch { container.watchHistory.clear() } }) {
-                            Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear history")
+                            Icon(Icons.Outlined.DeleteSweep, contentDescription = tr("Clear history"))
                         }
                     }
                 },
@@ -510,7 +512,7 @@ fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
         if (historyOrNull == null) {
             Box(Modifier.fillMaxSize().padding(padding))
         } else if (history.isEmpty()) {
-            MessageBox("No watch history", null, modifier = Modifier.fillMaxSize().padding(padding))
+            MessageBox(tr("No watch history"), null, modifier = Modifier.fillMaxSize().padding(padding))
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 4.dp)) {
                 items(history, key = { it.videoId }) { entry ->
@@ -525,7 +527,7 @@ fun HistoryScreen(onBack: () -> Unit, onPlay: (WatchHistoryEntry) -> Unit) {
                         progress = if (entry.durationSeconds > 0) entry.positionMs / (entry.durationSeconds * 1000f) else null,
                         trailing = {
                             IconButton(onClick = { scope.launch { container.watchHistory.delete(entry.videoId) } }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Remove")
+                                Icon(Icons.Outlined.Close, contentDescription = tr("Remove"))
                             }
                         },
                     )

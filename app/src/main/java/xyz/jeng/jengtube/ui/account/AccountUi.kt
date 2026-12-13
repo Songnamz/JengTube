@@ -43,7 +43,7 @@ fun SignInPrompt(title: String, body: String, modifier: Modifier = Modifier.fill
         if (state is AccountState.Working) {
             CircularProgressIndicator()
         } else {
-            Button(onClick = account::signIn) { Text("Sign in with Google") }
+            Button(onClick = account::signIn) { Text(tr("Sign in with Google")) }
         }
     }
     AccountErrorDialog()
@@ -57,9 +57,9 @@ fun AccountErrorDialog() {
     val failed = state as? AccountState.Failed ?: return
     AlertDialog(
         onDismissRequest = account::dismissError,
-        title = { Text("Couldn't sign in") },
+        title = { Text(tr("Couldn't sign in")) },
         text = { Text(failed.message) },
-        confirmButton = { TextButton(onClick = account::dismissError) { Text("OK") } },
+        confirmButton = { TextButton(onClick = account::dismissError) { Text(tr("OK")) } },
     )
 }
 
@@ -72,7 +72,7 @@ fun rememberRequireSignIn(): (String, () -> Unit) -> Unit {
         if (account.isSignedIn) {
             action()
         } else {
-            Toast.makeText(context, "Sign in with Google to $what", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Sign in with Google to %s", tr(what)), Toast.LENGTH_SHORT).show()
             account.signIn()
         }
     }

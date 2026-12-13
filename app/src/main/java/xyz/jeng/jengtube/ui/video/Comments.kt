@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -170,7 +172,7 @@ fun CommentsPreview(state: CommentsState, onOpen: () -> Unit) {
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Comments", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Comments"), style = MaterialTheme.typography.titleSmall)
             if (state.count > 0) {
                 Text(
                     "  " + Format.compactNumber(state.count.toLong()),
@@ -181,7 +183,7 @@ fun CommentsPreview(state: CommentsState, onOpen: () -> Unit) {
         }
         val first = state.items.firstOrNull()
         when {
-            state.disabled -> PreviewText("Comments are turned off")
+            state.disabled -> PreviewText(tr("Comments are turned off"))
             first != null -> Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(first.authorAvatarUrl, size = 24, name = first.author)
                 Text(
@@ -192,9 +194,9 @@ fun CommentsPreview(state: CommentsState, onOpen: () -> Unit) {
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
-            state.loading -> PreviewText("Loading…")
-            state.error != null -> PreviewText("Couldn't load comments. Tap to try again.")
-            else -> PreviewText("No comments yet")
+            state.loading -> PreviewText(tr("Loading…"))
+            state.error != null -> PreviewText(tr("Couldn't load comments. Tap to try again."))
+            else -> PreviewText(tr("No comments yet"))
         }
     }
 }
@@ -219,7 +221,7 @@ fun CommentsSheet(state: CommentsState, onDismiss: () -> Unit) {
     ) {
         Column(Modifier.fillMaxHeight(0.92f)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Comments", style = MaterialTheme.typography.titleMedium)
+                Text(tr("Comments"), style = MaterialTheme.typography.titleMedium)
                 if (state.count > 0) {
                     Text(
                         "  " + Format.compactNumber(state.count.toLong()),
@@ -248,15 +250,15 @@ fun CommentsSheet(state: CommentsState, onDismiss: () -> Unit) {
                                 busy -> CircularProgressIndicator(Modifier.padding(8.dp).size(18.dp), strokeWidth = 2.dp)
                                 replies == null -> TextButton(onClick = { state.loadReplies(comment) }) {
                                     Text(
-                                        if (comment.replyCount == 1) "1 reply" else "${Format.compactNumber(comment.replyCount.toLong())} replies",
+                                        if (comment.replyCount == 1) tr("1 reply") else tr("%s replies", Format.compactNumber(comment.replyCount.toLong())),
                                         color = Color(0xFF3EA6FF),
                                     )
                                 }
                                 else -> {
                                     if (state.moreRepliesLeft(comment)) {
-                                        TextButton(onClick = { state.loadReplies(comment) }) { Text("Show more replies", color = Color(0xFF3EA6FF)) }
+                                        TextButton(onClick = { state.loadReplies(comment) }) { Text(tr("Show more replies"), color = Color(0xFF3EA6FF)) }
                                     }
-                                    TextButton(onClick = { state.hideReplies(comment) }) { Text("Hide replies", color = Color(0xFF3EA6FF)) }
+                                    TextButton(onClick = { state.hideReplies(comment) }) { Text(tr("Hide replies"), color = Color(0xFF3EA6FF)) }
                                 }
                             }
                         }
@@ -267,9 +269,9 @@ fun CommentsSheet(state: CommentsState, onDismiss: () -> Unit) {
                     Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
                         when {
                             state.loading -> CircularProgressIndicator(Modifier.size(28.dp))
-                            state.error != null -> TextButton(onClick = state::retry) { Text("Couldn't load comments. Try again") }
-                            state.disabled -> Text("Comments are turned off", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            state.items.isEmpty() -> Text("No comments yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            state.error != null -> TextButton(onClick = state::retry) { Text(tr("Couldn't load comments. Try again")) }
+                            state.disabled -> Text(tr("Comments are turned off"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            state.items.isEmpty() -> Text(tr("No comments yet"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -294,7 +296,7 @@ private fun CommentRow(comment: CommentItem, avatarSize: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.PushPin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        " Pinned",
+                        " " + tr("Pinned"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -338,7 +340,7 @@ private fun CommentRow(comment: CommentItem, avatarSize: Int) {
                     )
                 }
                 if (comment.hearted) {
-                    Icon(Icons.Filled.Favorite, "Hearted by the creator", Modifier.padding(start = 12.dp).size(14.dp), tint = Color(0xFFFF4E45))
+                    Icon(Icons.Filled.Favorite, tr("Hearted by the creator"), Modifier.padding(start = 12.dp).size(14.dp), tint = Color(0xFFFF4E45))
                 }
             }
         }

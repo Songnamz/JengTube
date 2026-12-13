@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.home
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,7 +180,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val history = container.watchHistory.all().first()
         if (history.isEmpty()) {
             val trending = repo.kiosk("trending_music").items
-            return trending to "Watch a few videos and this becomes your own feed. Trending music for now."
+            return trending to tr("Watch a few videos and this becomes your own feed. Trending music for now.")
         }
         // A couple of the latest videos plus a random pick from further back, avoiding the
         // seeds used last time, so each refresh draws from different mixes.
@@ -191,7 +193,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 async { runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }.getOrDefault(emptyList()) }
             }.awaitAll()
         }.filter { it.isNotEmpty() }
-        if (mixes.isEmpty()) throw IllegalStateException("Couldn't load recommendations. Pull down to try again.")
+        if (mixes.isEmpty()) throw IllegalStateException(tr("Couldn't load recommendations. Pull down to try again."))
 
         val recentlyWatched = history.take(30).map { it.videoId }.toSet()
         val seen = HashSet<String>()
@@ -254,11 +256,11 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
                         vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
                         vm.error != null -> item {
                             Box(Modifier.fillParentMaxSize()) {
-                                MessageBox("Couldn't load videos", vm.error, actionLabel = "Retry", onAction = vm::refresh)
+                                MessageBox(tr("Couldn't load videos"), vm.error, actionLabel = tr("Retry"), onAction = vm::refresh)
                             }
                         }
                         vm.items.isEmpty() -> item {
-                            Box(Modifier.fillParentMaxSize()) { MessageBox("Nothing here right now", "Pull down to refresh.") }
+                            Box(Modifier.fillParentMaxSize()) { MessageBox(tr("Nothing here right now"), tr("Pull down to refresh.")) }
                         }
                         else -> {
                             vm.note?.let { message ->

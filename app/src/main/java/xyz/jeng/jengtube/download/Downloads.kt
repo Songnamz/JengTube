@@ -136,7 +136,7 @@ class Downloads(
                 DownloadOption(q, q, size)
             }
         }
-        return video + DownloadOption(AUDIO, "Audio only", audioSize)
+        return video + DownloadOption(AUDIO, tr("Audio only"), audioSize)
     }
 
     fun enqueue(url: String, title: String, channelName: String, thumbnailUrl: String?, durationSeconds: Long, quality: String) {
@@ -239,8 +239,8 @@ class Downloads(
     private suspend fun download(entry: DownloadEntry): File {
         // Stream links expire after a few hours: always ask YouTube for fresh ones.
         val info = repo.streamInfo(entry.url)
-        if (info.duration <= 0 && info.streamType.name.contains("LIVE")) throw IllegalStateException("Live streams can't be downloaded")
-        val audio = bestAudio(info) ?: throw IllegalStateException("No downloadable audio for this video")
+        if (info.duration <= 0 && info.streamType.name.contains("LIVE")) throw IllegalStateException(tr("Live streams can't be downloaded"))
+        val audio = bestAudio(info) ?: throw IllegalStateException(tr("No downloadable audio for this video"))
 
         if (entry.audioOnly) {
             val out = File(dir, "${entry.videoId}.m4a")
@@ -251,7 +251,7 @@ class Downloads(
         }
 
         val height = entry.quality.removeSuffix("p").toIntOrNull() ?: 720
-        val video = pickVideo(info, height) ?: throw IllegalStateException("No downloadable video for this quality")
+        val video = pickVideo(info, height) ?: throw IllegalStateException(tr("No downloadable video for this quality"))
         val out = File(dir, "${entry.videoId}.mp4")
         if (!video.isVideoOnly) {
             // Video and sound already in one file.
@@ -310,7 +310,7 @@ class Downloads(
      * continuing a partial file. Returns the bytes now in the file.
      */
     private suspend fun fetch(stream: Stream, file: File, downloadId: String, before: Long, size: Long, total: Long): Long {
-        if (stream.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP) throw IllegalStateException("This stream can't be downloaded")
+        if (stream.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP) throw IllegalStateException(tr("This stream can't be downloaded"))
         val url = stream.content
         var position = if (file.exists()) file.length() else 0L
         if (size > 0 && position >= size) return position
@@ -404,8 +404,8 @@ class Downloads(
     fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             manager().createNotificationChannel(
-                NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
-                    .apply { description = "Videos being saved on the phone" }
+                NotificationChannel(CHANNEL, tr("Downloads"), NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = tr("Videos being saved on the phone") }
             )
         }
     }
@@ -420,8 +420,8 @@ class Downloads(
         if (title != null) currentTitle = title
         return NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(currentTitle.ifEmpty { "Downloading" })
-            .setContentText(if (progress < 0) "Finishing…" else "Downloading · ${(progress * 100).toInt()}%")
+            .setContentTitle(currentTitle.ifEmpty { tr("Downloading") })
+            .setContentText(if (progress < 0) tr("Finishing…") else tr("Downloading · %d%%", (progress * 100).toInt()))
             .setProgress(100, (progress.coerceAtLeast(0f) * 100).toInt(), progress < 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -433,8 +433,8 @@ class Downloads(
         runCatching { manager().notify(NOTIFICATION_ID, progressNotification(title, progress)) }
     }
 
-    private fun notifyDone(title: String) = notifyEnd(title, "Downloaded", android.R.drawable.stat_sys_download_done)
-    private fun notifyFailed(title: String) = notifyEnd(title, "Download failed", android.R.drawable.stat_notify_error)
+    private fun notifyDone(title: String) = notifyEnd(title, tr("Downloaded"), android.R.drawable.stat_sys_download_done)
+    private fun notifyFailed(title: String) = notifyEnd(title, tr("Download failed"), android.R.drawable.stat_notify_error)
 
     private fun notifyEnd(title: String, text: String, icon: Int) {
         ensureChannel()

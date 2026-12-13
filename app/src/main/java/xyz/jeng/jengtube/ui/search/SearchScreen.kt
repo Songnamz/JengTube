@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.search
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -207,11 +209,12 @@ fun SearchScreen(
     val startVoice = {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search YouTube")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, tr("Search YouTube"))
+            .apply { xyz.jeng.jengtube.i18n.I18n.speechTag?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) } }
         try {
             voice.launch(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "Voice search isn't available on this phone", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Voice search isn't available on this phone"), Toast.LENGTH_SHORT).show()
         }
     }
     val history by vm.history.collectAsStateWithLifecycle()
@@ -224,7 +227,7 @@ fun SearchScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
                 },
                 title = {
                     // Compact pill (a TextField here is 56dp tall with the app bar's 22sp title text).
@@ -245,7 +248,7 @@ fun SearchScreen(
                                 Box(Modifier.weight(1f)) {
                                     if (vm.query.isEmpty()) {
                                         Text(
-                                            "Search YouTube",
+                                            tr("Search YouTube"),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -254,11 +257,11 @@ fun SearchScreen(
                                 }
                                 if (vm.query.isNotEmpty()) {
                                     IconButton(onClick = { vm.onQueryChange(""); focus.requestFocus() }, modifier = Modifier.size(40.dp)) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Clear", modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = tr("Clear"), modifier = Modifier.size(20.dp))
                                     }
                                 }
                                 IconButton(onClick = startVoice, modifier = Modifier.size(40.dp)) {
-                                    Icon(Icons.Outlined.Mic, contentDescription = "Search with your voice", modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Outlined.Mic, contentDescription = tr("Search with your voice"), modifier = Modifier.size(20.dp))
                                 }
                             }
                         },
@@ -289,8 +292,8 @@ fun SearchScreen(
                     Box(Modifier.fillMaxSize()) {
                         when {
                             vm.loading -> LoadingBox()
-                            vm.error != null -> MessageBox("Search failed", vm.error, "Retry", { vm.submit() })
-                            vm.results.isEmpty() -> MessageBox("No results", "Try different words or filters.")
+                            vm.error != null -> MessageBox(tr("Search failed"), vm.error, tr("Retry"), { vm.submit() })
+                            vm.results.isEmpty() -> MessageBox(tr("No results"), tr("Try different words or filters."))
                             else -> ResultsList(vm, onPlay, onOpenChannel, onOpenPlaylist)
                         }
                     }
@@ -320,7 +323,7 @@ private fun ResultsList(
         vm.corrected?.let { fixed ->
             item {
                 Text(
-                    "Showing results for \"$fixed\"",
+                    tr("Showing results for \"%s\"", fixed),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -359,9 +362,9 @@ private fun SuggestionRow(
         Spacer(Modifier.width(16.dp))
         Text(text, modifier = Modifier.weight(1f).padding(vertical = 14.dp), maxLines = 1)
         if (fromHistory) {
-            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Close, contentDescription = "Remove") }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Close, contentDescription = tr("Remove")) }
         }
-        IconButton(onClick = onFill) { Icon(Icons.Outlined.NorthWest, contentDescription = "Fill in") }
+        IconButton(onClick = onFill) { Icon(Icons.Outlined.NorthWest, contentDescription = tr("Fill in")) }
     }
 }
 

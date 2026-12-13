@@ -178,8 +178,8 @@ class Updater(private val context: Context) {
         ).execute()
 
     private fun httpProblem(code: Int): String = when (code) {
-        403, 429 -> "GitHub is limiting requests from this network right now. Try again in a while."
-        404 -> "No release found on GitHub."
+        403, 429 -> tr("GitHub is limiting requests from this network right now. Try again in a while.")
+        404 -> tr("No release found on GitHub.")
         else -> "GitHub answered $code"
     }
 

@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.subscriptions
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,9 +110,8 @@ fun SubscriptionsScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSet
                 SubscriptionFeed(container, signedIn.email, onPlay)
             } else {
                 SignInPrompt(
-                    title = "Your subscriptions",
-                    body = "Sign in with Google to see the newest videos from channels you subscribe to. " +
-                        "Shorts and live streams are left out.",
+                    title = tr("Your subscriptions"),
+                    body = tr("Sign in with Google to see the newest videos from channels you subscribe to. Shorts and live streams are left out."),
                 )
             }
         }
@@ -160,11 +161,11 @@ private fun SubscriptionFeed(container: AppContainer, email: String?, onPlay: (V
                 vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
                 vm.error != null -> item {
                     Box(Modifier.fillParentMaxSize()) {
-                        MessageBox("Couldn't load subscriptions", vm.error, actionLabel = "Retry", onAction = vm::refresh)
+                        MessageBox(tr("Couldn't load subscriptions"), vm.error, actionLabel = tr("Retry"), onAction = vm::refresh)
                     }
                 }
                 shown.isEmpty() -> item {
-                    Box(Modifier.fillParentMaxSize()) { MessageBox("No videos yet", "Pull down to refresh.") }
+                    Box(Modifier.fillParentMaxSize()) { MessageBox(tr("No videos yet"), tr("Pull down to refresh.")) }
                 }
                 else -> items(shown, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
             }

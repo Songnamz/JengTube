@@ -68,13 +68,13 @@ fun SkipBadge(controller: PlaybackController, state: PlaybackUiState, modifier: 
         ) {
             Dot(notice.category)
             Text(
-                "Skipped ${label(notice.category)}",
+                tr("Skipped %s", label(notice.category)),
                 color = Color.White,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 8.dp),
             )
             Text(
-                "UNDO",
+                tr("UNDO"),
                 color = Color(0xFF3EA6FF),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -82,7 +82,7 @@ fun SkipBadge(controller: PlaybackController, state: PlaybackUiState, modifier: 
             )
             Icon(
                 Icons.Outlined.Close,
-                "Close",
+                tr("Close"),
                 tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.clickable { controller.dismissSkipNotice() }.padding(end = 10.dp).size(18.dp),
             )
@@ -95,7 +95,7 @@ fun SkipBadge(controller: PlaybackController, state: PlaybackUiState, modifier: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dot(offer.category)
-            Text("Skip ${label(offer.category)}", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            Text(tr("Skip %s", label(offer.category)), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
             Icon(Icons.Filled.SkipNext, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
@@ -108,13 +108,13 @@ private fun Dot(category: String) {
 }
 
 private fun label(category: String) = when (category) {
-    "sponsor" -> "sponsor"
-    "selfpromo" -> "self promotion"
-    "interaction" -> "reminder"
-    "intro" -> "intro"
-    "outro" -> "credits"
-    "preview" -> "preview"
-    "music_offtopic" -> "non-music part"
-    "filler" -> "filler"
-    else -> "segment"
+    "sponsor" -> tr("sponsor")
+    "selfpromo" -> tr("self promotion")
+    "interaction" -> tr("reminder")
+    "intro" -> tr("intro")
+    "outro" -> tr("credits")
+    "preview" -> tr("preview")
+    "music_offtopic" -> tr("non-music part")
+    "filler" -> tr("filler")
+    else -> tr("segment")
 }

@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.settings
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -64,7 +66,7 @@ private fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable (
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
         },
         actions = { actions() },
     )
@@ -78,110 +80,119 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
     val scope = rememberCoroutineScope()
     var qualityDialog by remember { mutableStateOf(false) }
     var sponsorDialog by remember { mutableStateOf(false) }
+    var languageDialog by remember { mutableStateOf(false) }
     val fallbackCountFlow = remember { container.fallbackVideos.count() }
     val fallbackCount by fallbackCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
-    Scaffold(topBar = { BackTopBar("Settings", onBack) }) { padding ->
+    Scaffold(topBar = { BackTopBar(tr("Settings"), onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionTitle("Playback")
+            SectionTitle(tr("Language"))
             ListItem(
-                headlineContent = { Text("Default quality") },
+                headlineContent = { Text("ภาษา / Language") },
+                supportingContent = { Text(languageName(xyz.jeng.jengtube.i18n.I18n.choice)) },
+                modifier = Modifier.clickable { languageDialog = true },
+            )
+
+            HorizontalDivider()
+            SectionTitle(tr("Playback"))
+            ListItem(
+                headlineContent = { Text(tr("Default quality")) },
                 supportingContent = { Text(settings.defaultQuality) },
                 modifier = Modifier.clickable { qualityDialog = true },
             )
-            SwitchItem("Background play", "Keep playing with the screen off or in another app", settings.backgroundPlay) {
+            SwitchItem(tr("Background play"), tr("Keep playing with the screen off or in another app"), settings.backgroundPlay) {
                 scope.launch { container.settings.setBackgroundPlay(it) }
             }
-            SwitchItem("Autoplay", "Play the next video from \"Up next\" when one finishes", settings.autoplay) {
+            SwitchItem(tr("Autoplay"), tr("Play the next video from \"Up next\" when one finishes"), settings.autoplay) {
                 scope.launch { container.settings.setAutoplay(it) }
             }
-            SwitchItem("Picture-in-picture", "Shrink the video to a floating window when you press Home", settings.autoPip) {
+            SwitchItem(tr("Picture-in-picture"), tr("Shrink the video to a floating window when you press Home"), settings.autoPip) {
                 scope.launch { container.settings.setAutoPip(it) }
             }
 
             HorizontalDivider()
             SectionTitle("SponsorBlock")
-            SwitchItem("Skip sponsors", "Skip parts other viewers marked on SponsorBlock", settings.sponsorBlock) {
+            SwitchItem(tr("Skip sponsors"), tr("Skip parts other viewers marked on SponsorBlock"), settings.sponsorBlock) {
                 scope.launch { container.settings.setSponsorBlock(it) }
             }
             ListItem(
-                headlineContent = { Text("What to skip") },
+                headlineContent = { Text(tr("What to skip")) },
                 supportingContent = {
-                    val names = xyz.jeng.jengtube.sponsor.SponsorBlock.CATEGORIES.filter { it.key in settings.sponsorSkip }.map { it.label }
-                    Text(if (names.isEmpty()) "Nothing (only marked on the seek bar)" else names.joinToString(", "))
+                    val names = xyz.jeng.jengtube.sponsor.SponsorBlock.CATEGORIES.filter { it.key in settings.sponsorSkip }.map { tr(it.label) }
+                    Text(if (names.isEmpty()) tr("Nothing (only marked on the seek bar)") else names.joinToString(", "))
                 },
                 modifier = Modifier.clickable(enabled = settings.sponsorBlock) { sponsorDialog = true },
             )
 
             HorizontalDivider()
-            SectionTitle("Data")
+            SectionTitle(tr("Data"))
             ListItem(
-                headlineContent = { Text("Clear search history") },
+                headlineContent = { Text(tr("Clear search history")) },
                 modifier = Modifier.clickable {
                     scope.launch { container.searchHistory.clear() }
-                    Toast.makeText(context, "Search history cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Search history cleared"), Toast.LENGTH_SHORT).show()
                 },
             )
             ListItem(
-                headlineContent = { Text("Clear web-player list") },
+                headlineContent = { Text(tr("Clear web-player list")) },
                 supportingContent = {
                     Text(
-                        if (fallbackCount == 0) "No videos use the web player"
-                        else "$fallbackCount video(s) always open in the web player"
+                        if (fallbackCount == 0) tr("No videos use the web player")
+                        else tr("%d video(s) always open in the web player", fallbackCount)
                     )
                 },
                 modifier = Modifier.clickable {
                     scope.launch { container.fallbackVideos.clear() }
-                    Toast.makeText(context, "Web-player list cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Web-player list cleared"), Toast.LENGTH_SHORT).show()
                 },
             )
             ListItem(
-                headlineContent = { Text("Clear watch history") },
-                supportingContent = { Text("Also forgets resume positions") },
+                headlineContent = { Text(tr("Clear watch history")) },
+                supportingContent = { Text(tr("Also forgets resume positions")) },
                 modifier = Modifier.clickable {
                     scope.launch { container.watchHistory.clear() }
-                    Toast.makeText(context, "Watch history cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Watch history cleared"), Toast.LENGTH_SHORT).show()
                 },
             )
 
             HorizontalDivider()
-            SectionTitle("Account")
+            SectionTitle(tr("Account"))
             val account by container.account.state.collectAsStateWithLifecycle()
             when (val a = account) {
                 is xyz.jeng.jengtube.account.AccountState.SignedIn -> {
                     ListItem(
-                        headlineContent = { Text(a.profile?.name ?: "Signed in with Google") },
-                        supportingContent = { Text("Subscriptions, likes and playlists are on") },
+                        headlineContent = { Text(a.profile?.name ?: tr("Signed in with Google")) },
+                        supportingContent = { Text(tr("Subscriptions, likes and playlists are on")) },
                         leadingContent = { xyz.jeng.jengtube.ui.components.Avatar(a.profile?.avatarUrl, size = 40, name = a.profile?.name) },
                     )
                     ListItem(
-                        headlineContent = { Text("Sign out") },
+                        headlineContent = { Text(tr("Sign out")) },
                         modifier = Modifier.clickable { container.account.signOut() },
                     )
                 }
-                xyz.jeng.jengtube.account.AccountState.Working -> ListItem(headlineContent = { Text("Signing in…") })
+                xyz.jeng.jengtube.account.AccountState.Working -> ListItem(headlineContent = { Text(tr("Signing in…")) })
                 else -> ListItem(
-                    headlineContent = { Text("Sign in with Google") },
-                    supportingContent = { Text("For your subscriptions, liking videos and saving to playlists") },
+                    headlineContent = { Text(tr("Sign in with Google")) },
+                    supportingContent = { Text(tr("For your subscriptions, liking videos and saving to playlists")) },
                     modifier = Modifier.clickable { container.account.signIn() },
                 )
             }
             xyz.jeng.jengtube.ui.account.AccountErrorDialog()
 
             HorizontalDivider()
-            SectionTitle("Troubleshooting")
+            SectionTitle(tr("Troubleshooting"))
             ListItem(
-                headlineContent = { Text("Error log") },
-                supportingContent = { Text("Playback and extraction errors you can copy") },
+                headlineContent = { Text(tr("Error log")) },
+                supportingContent = { Text(tr("Playback and extraction errors you can copy")) },
                 modifier = Modifier.clickable(onClick = onErrorLog),
             )
             val updateState by container.updater.state.collectAsStateWithLifecycle()
             ListItem(
-                headlineContent = { Text("Check for updates") },
+                headlineContent = { Text(tr("Check for updates")) },
                 supportingContent = {
                     Text(
-                        if (updateState is xyz.jeng.jengtube.update.UpdateState.Checking) "Checking…"
-                        else "Installed: ${BuildConfig.VERSION_NAME}. Updates come from GitHub Releases."
+                        if (updateState is xyz.jeng.jengtube.update.UpdateState.Checking) tr("Checking…")
+                        else tr("Installed: %s. Updates come from GitHub Releases.", BuildConfig.VERSION_NAME)
                     )
                 },
                 modifier = Modifier.clickable { container.updater.check() },
@@ -189,17 +200,45 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
         }
     }
 
+    if (languageDialog) {
+        AlertDialog(
+            onDismissRequest = { languageDialog = false },
+            confirmButton = { TextButton(onClick = { languageDialog = false }) { Text(tr("Close")) } },
+            title = { Text("ภาษา / Language") },
+            text = {
+                Column {
+                    listOf(xyz.jeng.jengtube.i18n.I18n.SYSTEM, xyz.jeng.jengtube.i18n.I18n.ENGLISH, xyz.jeng.jengtube.i18n.I18n.THAI).forEach { option ->
+                        ListItem(
+                            headlineContent = { Text(languageName(option)) },
+                            leadingContent = { RadioButton(selected = option == xyz.jeng.jengtube.i18n.I18n.choice, onClick = null) },
+                            modifier = Modifier.clickable {
+                                languageDialog = false
+                                if (option != xyz.jeng.jengtube.i18n.I18n.choice) xyz.jeng.jengtube.i18n.I18n.set(context, option)
+                            },
+                        )
+                    }
+                    Text(
+                        tr("The app restarts to change the language."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+        )
+    }
+
     if (sponsorDialog) {
         AlertDialog(
             onDismissRequest = { sponsorDialog = false },
-            confirmButton = { TextButton(onClick = { sponsorDialog = false }) { Text("Done") } },
-            title = { Text("Skip automatically") },
+            confirmButton = { TextButton(onClick = { sponsorDialog = false }) { Text(tr("Done")) } },
+            title = { Text(tr("Skip automatically")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     xyz.jeng.jengtube.sponsor.SponsorBlock.CATEGORIES.forEach { category ->
                         val checked = category.key in settings.sponsorSkip
                         ListItem(
-                            headlineContent = { Text(category.label) },
+                            headlineContent = { Text(tr(category.label)) },
                             leadingContent = {
                                 androidx.compose.foundation.layout.Box(
                                     Modifier
@@ -216,7 +255,7 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                         )
                     }
                     Text(
-                        "Parts you don't skip still show on the seek bar, with a Skip button while they play.",
+                        tr("Parts you don't skip still show on the seek bar, with a Skip button while they play."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -229,8 +268,8 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
     if (qualityDialog) {
         AlertDialog(
             onDismissRequest = { qualityDialog = false },
-            confirmButton = { TextButton(onClick = { qualityDialog = false }) { Text("Close") } },
-            title = { Text("Default quality") },
+            confirmButton = { TextButton(onClick = { qualityDialog = false }) { Text(tr("Close")) } },
+            title = { Text(tr("Default quality")) },
             text = {
                 Column {
                     SettingsRepository.QUALITY_OPTIONS.reversed().forEach { option ->
@@ -247,6 +286,12 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
             },
         )
     }
+}
+
+private fun languageName(choice: String) = when (choice) {
+    xyz.jeng.jengtube.i18n.I18n.THAI -> "ไทย"
+    xyz.jeng.jengtube.i18n.I18n.ENGLISH -> "English"
+    else -> tr("System default")
 }
 
 @Composable
@@ -282,7 +327,7 @@ private fun ErrorLogEntry.asText(): String = buildString {
 private fun copy(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("JengTube error", text))
-    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, tr("Copied"), Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -295,20 +340,20 @@ fun ErrorLogScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            BackTopBar("Error log", onBack) {
+            BackTopBar(tr("Error log"), onBack) {
                 if (entries.isNotEmpty()) {
                     IconButton(onClick = { copy(context, entries.joinToString("\n\n-----\n\n") { it.asText() }) }) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy all")
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = tr("Copy all"))
                     }
                     IconButton(onClick = { scope.launch { container.errorLog.clear() } }) {
-                        Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear")
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = tr("Clear"))
                     }
                 }
             }
         },
     ) { padding ->
         if (entries.isEmpty()) {
-            MessageBox("No errors logged", "If a video fails to play, the details show up here.", modifier = Modifier.fillMaxSize().padding(padding))
+            MessageBox(tr("No errors logged"), tr("If a video fails to play, the details show up here."), modifier = Modifier.fillMaxSize().padding(padding))
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
@@ -336,7 +381,7 @@ fun ErrorLogScreen(onBack: () -> Unit) {
                                 maxLines = 8,
                             )
                             Text(
-                                "Tap to copy full details",
+                                tr("Tap to copy full details"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp).align(Alignment.End),

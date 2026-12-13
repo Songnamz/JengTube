@@ -64,13 +64,13 @@ fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier:
                 )
             }
             IconButton(onClick = { if (player.playWhenReady) player.pause() else player.play() }) {
-                Icon(if (progress.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause")
+                Icon(if (progress.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, tr("Play or pause"))
             }
             if (state.upNext != null) {
-                IconButton(onClick = controller::playNext) { Icon(Icons.Filled.SkipNext, "Next") }
+                IconButton(onClick = controller::playNext) { Icon(Icons.Filled.SkipNext, tr("Next")) }
             }
             IconButton(onClick = controller::stop, modifier = Modifier.padding(end = 4.dp)) {
-                Icon(Icons.Filled.Close, "Close")
+                Icon(Icons.Filled.Close, tr("Close"))
             }
         }
     }

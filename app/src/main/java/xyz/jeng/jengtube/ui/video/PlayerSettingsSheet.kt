@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -38,7 +40,7 @@ private enum class Page { Main, Quality, Speed, Captions }
 
 private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
-private fun speedLabel(speed: Float) = if (speed == 1f) "Normal" else "${speed}x".replace(".0x", "x")
+private fun speedLabel(speed: Float) = if (speed == 1f) tr("Normal") else "${speed}x".replace(".0x", "x")
 
 @Composable
 fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, onDismiss: () -> Unit) {
@@ -51,15 +53,15 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                 Page.Main -> {
     if (!state.isWeb) {
                     ListItem(
-                        headlineContent = { Text("Quality") },
-                        supportingContent = { Text(state.selectedQuality?.label ?: "Auto") },
+                        headlineContent = { Text(tr("Quality")) },
+                        supportingContent = { Text(state.selectedQuality?.label ?: tr("Auto")) },
                         leadingContent = { Icon(Icons.Outlined.HighQuality, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable { page = Page.Quality },
                     )
     }
                     ListItem(
-                        headlineContent = { Text("Playback speed") },
+                        headlineContent = { Text(tr("Playback speed")) },
                         supportingContent = { Text(speedLabel(state.speed)) },
                         leadingContent = { Icon(Icons.Outlined.Speed, null) },
                         colors = itemColors,
@@ -67,9 +69,9 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     )
     if (!state.isWeb) {
                     ListItem(
-                        headlineContent = { Text("Captions") },
+                        headlineContent = { Text(tr("Captions")) },
                         supportingContent = {
-                            Text(state.selectedCaption?.label ?: if (state.captions.isEmpty()) "Not available" else "Off")
+                            Text(state.selectedCaption?.label ?: if (state.captions.isEmpty()) tr("Not available") else tr("Off"))
                         },
                         leadingContent = { Icon(Icons.Outlined.ClosedCaption, null) },
                         colors = itemColors,
@@ -77,8 +79,8 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     )
     }
                     ListItem(
-                        headlineContent = { Text("Loop video") },
-                        supportingContent = { Text(if (state.loop) "On: this video repeats" else "Off") },
+                        headlineContent = { Text(tr("Loop video")) },
+                        supportingContent = { Text(if (state.loop) tr("On: this video repeats") else tr("Off")) },
                         leadingContent = { Icon(Icons.Outlined.Repeat, null) },
                         trailingContent = { Switch(checked = state.loop, onCheckedChange = { controller.setLoop(it) }) },
                         colors = itemColors,
@@ -86,8 +88,8 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     )
     if (state.isWeb) {
                     ListItem(
-                        headlineContent = { Text("Try native player") },
-                        supportingContent = { Text("Play this video with JengTube's own player again") },
+                        headlineContent = { Text(tr("Try native player")) },
+                        supportingContent = { Text(tr("Play this video with JengTube's own player again")) },
                         leadingContent = { Icon(Icons.Outlined.Language, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable {
@@ -97,12 +99,12 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     )
     } else {
                     ListItem(
-                        headlineContent = { Text("Play with web player") },
-                        supportingContent = { Text("Use YouTube's own player for this video from now on") },
+                        headlineContent = { Text(tr("Play with web player")) },
+                        supportingContent = { Text(tr("Use YouTube's own player for this video from now on")) },
                         leadingContent = { Icon(Icons.Outlined.Language, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable {
-                            controller.fallbackToWeb(reason = "Chosen manually", remember = true)
+                            controller.fallbackToWeb(reason = tr("Chosen manually"), remember = true)
                             onDismiss()
                         },
                     )
@@ -121,7 +123,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     }
                 }
                 Page.Captions -> {
-                    Choice("Off", state.selectedCaption == null) {
+                    Choice(tr("Off"), state.selectedCaption == null) {
                         controller.selectCaption(null)
                         onDismiss()
                     }

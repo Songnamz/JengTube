@@ -119,7 +119,7 @@ object UploadChecker {
         if (uploads.size > 1) {
             val summary = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("${uploads.size} new videos")
+                .setContentTitle(tr("%d new videos", uploads.size))
                 .setGroup(GROUP)
                 .setGroupSummary(true)
                 .setAutoCancel(true)
@@ -129,8 +129,8 @@ object UploadChecker {
     }
 
     private fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, "New videos", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "New uploads from channels you subscribe to"
+        val channel = NotificationChannel(CHANNEL_ID, tr("New videos"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = tr("New uploads from channels you subscribe to")
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }

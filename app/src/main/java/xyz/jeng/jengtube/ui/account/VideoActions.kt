@@ -74,7 +74,7 @@ fun rememberVideoAccountActions(state: VideoAccountState): VideoAccountActions {
     val require = rememberRequireSignIn()
     return remember(state) {
         object : VideoAccountActions {
-            override fun rate(videoId: String, rating: Rating) = require("rate videos") {
+            override fun rate(videoId: String, rating: Rating) = require(tr("rate videos")) {
                 val new = if (state.rating == rating) Rating.NONE else rating
                 val old = state.rating
                 state.rating = new
@@ -86,10 +86,10 @@ fun rememberVideoAccountActions(state: VideoAccountState): VideoAccountActions {
                 }
             }
 
-            override fun toggleSubscribe(channelUrl: String?) = require("subscribe") {
+            override fun toggleSubscribe(channelUrl: String?) = require(tr("subscribe")) {
                 val channelId = channelIdOf(channelUrl)
                 if (channelId == null) {
-                    Toast.makeText(context, "Couldn't find this channel", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Couldn't find this channel"), Toast.LENGTH_SHORT).show()
                 } else if (!state.busy) {
                     state.busy = true
                     scope.launch {
@@ -135,7 +135,7 @@ fun SaveToPlaylistSheet(videoId: String, onDismiss: () -> Unit) {
     fun save(playlist: Playlist) {
         scope.launch {
             runCatching { api.addToPlaylist(playlist.id, videoId) }
-                .onSuccess { Toast.makeText(context, "Saved to ${playlist.title}", Toast.LENGTH_SHORT).show() }
+                .onSuccess { Toast.makeText(context, tr("Saved to %s", playlist.title), Toast.LENGTH_SHORT).show() }
                 .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
             onDismiss()
         }
@@ -143,9 +143,9 @@ fun SaveToPlaylistSheet(videoId: String, onDismiss: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text("Save to playlist", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(tr("Save to playlist"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             ListItem(
-                headlineContent = { Text("New playlist") },
+                headlineContent = { Text(tr("New playlist")) },
                 leadingContent = { Icon(Icons.Outlined.Add, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { creating = true },
@@ -157,7 +157,7 @@ fun SaveToPlaylistSheet(videoId: String, onDismiss: () -> Unit) {
                     items(playlists!!, key = { it.id }) { playlist ->
                         ListItem(
                             headlineContent = { Text(playlist.title) },
-                            supportingContent = { Text("${playlist.count} videos") },
+                            supportingContent = { Text(tr("%d videos", playlist.count)) },
                             leadingContent = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable { save(playlist) },
@@ -172,8 +172,8 @@ fun SaveToPlaylistSheet(videoId: String, onDismiss: () -> Unit) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { creating = false },
-            title = { Text("New playlist") },
-            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") }) },
+            title = { Text(tr("New playlist")) },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(tr("Name")) }) },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank(),
@@ -185,9 +185,9 @@ fun SaveToPlaylistSheet(videoId: String, onDismiss: () -> Unit) {
                                 .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
                         }
                     },
-                ) { Text("Create (private)") }
+                ) { Text(tr("Create (private)")) }
             },
-            dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text(tr("Cancel")) } },
         )
     }
 }

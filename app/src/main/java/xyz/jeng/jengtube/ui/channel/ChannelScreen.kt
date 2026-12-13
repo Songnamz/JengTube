@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.channel
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -135,14 +137,14 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
         topBar = {
             TopAppBar(
                 title = { Text(page?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             )
         },
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
         val channel = page
         when {
-            error != null -> MessageBox("Couldn't open this channel", error, modifier = modifier)
+            error != null -> MessageBox(tr("Couldn't open this channel"), error, modifier = modifier)
             channel == null -> LoadingBox(modifier)
             else -> LazyColumn(modifier, state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (channel.bannerUrl != null) {
@@ -179,7 +181,7 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
                             contentColor = if (subscribed) Color.White else Color.Black,
                         ),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
-                    ) { Text(if (subscribed) "Subscribed" else "Subscribe") }
+                    ) { Text(if (subscribed) tr("Subscribed") else tr("Subscribe")) }
                 }
                 if (channel.description.isNotBlank()) {
                     item {
@@ -197,10 +199,10 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
                     }
                 }
                 item {
-                    Text("Videos", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
+                    Text(tr("Videos"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
                 }
                 if (videos.isEmpty()) {
-                    item { MessageBox("No videos", null, modifier = Modifier.fillMaxWidth().padding(32.dp)) }
+                    item { MessageBox(tr("No videos"), null, modifier = Modifier.fillMaxWidth().padding(32.dp)) }
                 }
                 items(videos, key = { it.id }) { item -> VideoRow(item) { onPlay(item) } }
                 if (loadingMore) {

@@ -45,7 +45,7 @@ sealed interface AccountState {
     data class Failed(val message: String) : AccountState
 }
 
-class NotSignedInException : Exception("Sign in with Google first (Settings > Account).")
+class NotSignedInException : Exception(tr("Sign in with Google first (Settings > Account)."))
 
 /**
  * Google sign-in for the YouTube Data API, with several accounts. Google Play services'
@@ -298,7 +298,7 @@ class GoogleAccount(private val context: Context, private val settings: Settings
     private fun describe(e: Exception): String = when {
         e is ApiException && e.statusCode == CommonStatusCodes.DEVELOPER_ERROR ->
             "Google sign-in isn't set up for this app yet. Create the Android OAuth client in Google Cloud (see SETUP.md)."
-        e is ApiException && e.statusCode == CommonStatusCodes.NETWORK_ERROR -> "No connection to Google."
+        e is ApiException && e.statusCode == CommonStatusCodes.NETWORK_ERROR -> tr("No connection to Google.")
         e is ApiException -> "Google sign-in failed (code ${e.statusCode}): ${e.message}"
         else -> e.message ?: e.javaClass.simpleName
     }

@@ -60,12 +60,12 @@ class YoutubeRepository {
     private val service get() = ServiceList.YouTube
 
     val homeCategories = listOf(
-        HomeCategory(FOR_YOU, "For you"),
-        HomeCategory("trending_music", "Music"),
-        HomeCategory("trending_gaming", "Gaming"),
-        HomeCategory("trending_movies_and_shows", "Movies & shows"),
-        HomeCategory("trending_podcasts_episodes", "Podcasts"),
-        HomeCategory("live", "Live"),
+        HomeCategory(FOR_YOU, tr("For you")),
+        HomeCategory("trending_music", tr("Music")),
+        HomeCategory("trending_gaming", tr("Gaming")),
+        HomeCategory("trending_movies_and_shows", tr("Movies & shows")),
+        HomeCategory("trending_podcasts_episodes", tr("Podcasts")),
+        HomeCategory("live", tr("Live")),
     )
 
     private fun searchQuery(query: String) =

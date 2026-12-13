@@ -186,7 +186,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                             append(meta)
                             if (meta.isNotEmpty()) append("  ")
                             pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White, fontWeight = FontWeight.Bold))
-                            append(if (descriptionOpen) "Show less" else "...more")
+                            append(if (descriptionOpen) tr("Show less") else tr("...more"))
                             pop()
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -246,7 +246,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     ),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     modifier = Modifier.height(36.dp),
-                ) { Text(if (subscribed) "Subscribed" else "Subscribe", style = MaterialTheme.typography.labelLarge) }
+                ) { Text(if (subscribed) tr("Subscribed") else tr("Subscribe"), style = MaterialTheme.typography.labelLarge) }
             }
         }
 
@@ -262,15 +262,15 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                 val liked = accountState.rating == Rating.LIKE
                 val likes = if (details.likeCount >= 0) details.likeCount + (if (liked) 1 else 0) else -1
                 Pill(
-                    icon = { Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like", Modifier.size(18.dp)) },
-                    text = if (likes >= 0) Format.compactNumber(likes) else "Like",
+                    icon = { Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, tr("Like"), Modifier.size(18.dp)) },
+                    text = if (likes >= 0) Format.compactNumber(likes) else tr("Like"),
                     onClick = { if (videoId != null) accountActions.rate(videoId, Rating.LIKE) },
                 )
                 Pill(
                     icon = {
                         Icon(
                             if (accountState.rating == Rating.DISLIKE) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                            "Dislike",
+                            tr("Dislike"),
                             Modifier.size(18.dp),
                         )
                     },
@@ -279,8 +279,8 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                 )
                 Pill(
                     icon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(18.dp)) },
-                    text = "Save",
-                    onClick = { requireSignIn("save to playlists") { saveSheet = true } },
+                    text = tr("Save"),
+                    onClick = { requireSignIn(tr("save to playlists")) { saveSheet = true } },
                 )
                 Pill(
                     icon = {
@@ -294,19 +294,19 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                         val active = downloadEntries.firstOrNull { it.isActive }
                         when {
                             active != null -> "${(active.progress * 100).toInt()}%"
-                            downloadEntries.any { it.isDone } -> "Downloaded"
-                            downloadEntries.isNotEmpty() -> "Failed"
-                            else -> "Download"
+                            downloadEntries.any { it.isDone } -> tr("Downloaded")
+                            downloadEntries.isNotEmpty() -> tr("Failed")
+                            else -> tr("Download")
                         }
                     },
                     onClick = { downloadSheet = true },
                 )
                 Pill(
                     icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
-                    text = "Share",
+                    text = tr("Share"),
                     onClick = {
                         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.url)
-                        context.startActivity(Intent.createChooser(share, "Share video"))
+                        context.startActivity(Intent.createChooser(share, tr("Share video")))
                     },
                 )
             }
@@ -323,7 +323,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                 ) {
                     Text(details.description, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Show less",
+                        tr("Show less"),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -339,7 +339,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
         if (details.chapters.size > 1) {
             item {
                 Text(
-                    "Chapters",
+                    tr("Chapters"),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
                 )
@@ -400,9 +400,9 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Up next", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(tr("Up next"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text(
-                        "Autoplay",
+                        tr("Autoplay"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -451,13 +451,13 @@ private fun WebModeNote(onTryNative: () -> Unit) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            "Playing in web player",
+            tr("Playing in web player"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         androidx.compose.material3.TextButton(onClick = onTryNative) {
-            Text("Try native", style = MaterialTheme.typography.labelSmall)
+            Text(tr("Try native"), style = MaterialTheme.typography.labelSmall)
         }
     }
 }

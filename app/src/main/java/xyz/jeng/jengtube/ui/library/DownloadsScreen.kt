@@ -2,6 +2,8 @@
 
 package xyz.jeng.jengtube.ui.library
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,17 +47,17 @@ fun DownloadsScreen(audio: Boolean, onBack: () -> Unit, onPlay: (DownloadEntry) 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (audio) "Downloaded audio" else "Downloaded videos") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text(if (audio) tr("Downloaded audio") else tr("Downloaded videos")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             )
         },
     ) { padding ->
         val list = entries
         if (list != null && list.isEmpty()) {
             MessageBox(
-                if (audio) "No audio downloads" else "No video downloads",
-                if (audio) "Tap Download under a video and choose Audio only. It's saved in Music/JengTube."
-                else "Tap Download under a video to watch it without internet.",
+                if (audio) tr("No audio downloads") else tr("No video downloads"),
+                if (audio) tr("Tap Download under a video and choose Audio only. It's saved in Music/JengTube.")
+                else tr("Tap Download under a video to watch it without internet."),
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
             return@Scaffold
@@ -69,11 +71,11 @@ fun DownloadsScreen(audio: Boolean, onBack: () -> Unit, onPlay: (DownloadEntry) 
                         meta = when {
                             entry.isDone && entry.filePath?.startsWith("content://") == true ->
                                 listOf(qualityText(entry), sizeText(entry.bytesTotal)).filter { it.isNotEmpty() }.joinToString(" · ") +
-                                    "\nSaved in Music/JengTube"
+                                    "\n" + tr("Saved in Music/JengTube")
                             entry.isDone -> listOf(qualityText(entry), sizeText(entry.bytesTotal)).filter { it.isNotEmpty() }.joinToString(" · ")
-                            entry.status == DownloadEntry.QUEUED -> "Waiting…"
-                            entry.isActive -> "Downloading · ${(entry.progress * 100).toInt()}%"
-                            else -> "Failed: ${entry.error ?: "unknown error"}"
+                            entry.status == DownloadEntry.QUEUED -> tr("Waiting…")
+                            entry.isActive -> tr("Downloading · %d%%", (entry.progress * 100).toInt())
+                            else -> tr("Failed: %s", entry.error ?: tr("unknown error"))
                         },
                         thumbnailUrl = entry.thumbnailUrl,
                         durationSeconds = entry.durationSeconds,
@@ -82,10 +84,10 @@ fun DownloadsScreen(audio: Boolean, onBack: () -> Unit, onPlay: (DownloadEntry) 
                         trailing = {
                             Column {
                                 if (entry.status == DownloadEntry.FAILED) {
-                                    IconButton(onClick = { downloads.retry(entry.downloadId) }) { Icon(Icons.Outlined.Refresh, "Retry") }
+                                    IconButton(onClick = { downloads.retry(entry.downloadId) }) { Icon(Icons.Outlined.Refresh, tr("Retry")) }
                                 }
                                 IconButton(onClick = { downloads.delete(entry.downloadId) }) {
-                                    Icon(Icons.Outlined.Delete, if (entry.isActive) "Cancel" else "Delete")
+                                    Icon(Icons.Outlined.Delete, if (entry.isActive) tr("Cancel") else tr("Delete"))
                                 }
                             }
                         },

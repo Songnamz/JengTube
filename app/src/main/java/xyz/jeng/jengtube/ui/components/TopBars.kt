@@ -47,8 +47,8 @@ fun MainTopBar(onSearch: () -> Unit, onSettings: () -> Unit, title: @Composable 
     TopAppBar(
         title = title,
         actions = {
-            IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+            IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = tr("Search")) }
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = tr("Settings")) }
         },
     )
 }
