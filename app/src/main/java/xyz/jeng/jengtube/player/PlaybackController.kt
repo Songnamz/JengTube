@@ -149,6 +149,8 @@ class PlaybackController(
     private var webStuckSeconds = 0
     /** Recoveries tried for the current video's stuck web player (see [recoverStuckWeb]). */
     private var webRecoveries = 0
+    /** The video whose native stream links were already refreshed once after a 403. */
+    private var nativeRefreshedFor: String? = null
     // Where the app's window is, for the diagnostics (kept from [onWindowChanged]).
     private var inPip = false
     private var inBackground = false
@@ -230,8 +232,23 @@ class PlaybackController(
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val message = "${error.errorCodeName}: ${rootMessage(error)}"
-                logError("playback", error, message)
                 if (_state.value.isWeb) return
+                // A 403 usually means the stream links went stale (they expire, or YouTube stops
+                // accepting them mid-video). Fetch fresh links once and carry on where it stopped
+                // before giving up on the native player for this video.
+                val s = _state.value
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !s.offline &&
+                    s.videoId != null && s.url != null && nativeRefreshedFor != s.videoId
+                ) {
+                    nativeRefreshedFor = s.videoId
+                    diag("native player got $message: fetching fresh stream links")
+                    savePosition()
+                    loadJob?.cancel()
+                    _state.update { it.copy(loading = true, error = null) }
+                    loadJob = scope.launch { loadNative(s.url, s.videoId) }
+                    return
+                }
+                logError("playback", error, message)
                 if (_state.value.offline) {
                     _state.update { it.copy(error = "The downloaded file couldn't play: $message", loading = false) }
                     return
@@ -450,6 +467,7 @@ class PlaybackController(
         resetEngines()
         webRecoveries = 0
         webStuckSeconds = 0
+        nativeRefreshedFor = null
         _state.value = PlaybackUiState(
             url = url,
             videoId = videoId,
@@ -1031,6 +1049,9 @@ class PlaybackController(
     }
 
     private fun startService() {
+        // Autoplaying the next video in the background used to start it again, which Android
+        // refuses there (BackgroundServiceStartNotAllowedException) though it was still running.
+        if (PlaybackService.running) return
         try {
             context.startService(Intent(context, PlaybackService::class.java))
         } catch (e: Exception) {

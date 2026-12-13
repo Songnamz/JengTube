@@ -18,6 +18,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         val playback = appContainer.playback
         val openApp = PendingIntent.getActivity(
             this,
@@ -70,6 +71,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        running = false
         appContainer.playback.attachSession(null)
         session?.let {
             removeSession(it)
@@ -77,5 +79,12 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    companion object {
+        /** The service exists: starting it again is unnecessary (and refused from the background). */
+        @Volatile
+        var running = false
+            private set
     }
 }

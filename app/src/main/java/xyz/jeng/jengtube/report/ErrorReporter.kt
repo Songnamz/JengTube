@@ -86,11 +86,25 @@ class ErrorReporter(
         val lastSent = prefs.getLong("last_sent", 0)
         val pending = entries.filter { it.time > lastSent }.sortedBy { it.time }
         for (entry in pending) {
+            if (!worthReporting(entry)) {
+                prefs.edit().putLong("last_sent", entry.time).apply()
+                continue
+            }
             if (!underDailyLimit()) return
             val ok = withContext(Dispatchers.IO) { runCatching { post(entry) }.getOrDefault(false) }
             if (!ok) return // offline or server error: try again with the next change or next start
             prefs.edit().putLong("last_sent", entry.time).apply()
         }
+    }
+
+    /**
+     * Errors the app can't do anything about stay in the Error log on the phone but aren't sent:
+     * no internet (#15, #16, #19) and YouTube's "confirm you're not a bot" check, which the web
+     * player already works around (#18).
+     */
+    private fun worthReporting(entry: ErrorLogEntry): Boolean {
+        val text = entry.message + "\n" + entry.stackTrace
+        return NOT_WORTH_REPORTING.none { text.contains(it) }
     }
 
     /** At most [DAILY_LIMIT] reports a day from one phone, so a looping error can't flood the inbox. */
@@ -133,6 +147,10 @@ class ErrorReporter(
         private const val TAG = "ErrorReporter"
         private const val ENDPOINT = "https://jengtube.songnam.xyz/api/report"
         private const val DAILY_LIMIT = 30
+        private val NOT_WORTH_REPORTING = listOf(
+            "java.net.UnknownHostException",
+            "SignInConfirmNotBotException",
+        )
 
         private fun crashFile(context: Context) = File(context.filesDir, "last_crash.txt")
 

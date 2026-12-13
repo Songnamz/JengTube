@@ -201,12 +201,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val fresh = pool.filterNot { it.videoId in lastSeeds }.ifEmpty { pool }
         val seeds = (fresh.take(6).shuffled().take(2) + fresh.drop(6).shuffled().take(6)).distinctBy { it.videoId }
         lastSeeds = seeds.map { it.videoId }.toSet()
+        var failure: Throwable? = null
         val mixes = coroutineScope {
             seeds.map { seed ->
-                async { runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }.getOrDefault(emptyList()) }
+                async {
+                    runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }
+                        .onFailure { if (failure == null) failure = it }
+                        .getOrDefault(emptyList())
+                }
             }.awaitAll()
         }.filter { it.isNotEmpty() }
-        if (mixes.isEmpty()) throw IllegalStateException(tr("Couldn't load recommendations. Pull down to try again."))
+        // Keep why the mixes failed (e.g. no internet), so the error report says so.
+        if (mixes.isEmpty()) throw IllegalStateException(tr("Couldn't load recommendations. Pull down to try again."), failure)
 
         val recentlyWatched = history.take(30).map { it.videoId }.toSet()
         val seen = HashSet<String>()
