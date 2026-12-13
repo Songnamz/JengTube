@@ -6,52 +6,15 @@ Website: <https://jengtube.songnam.xyz> · [Privacy Policy](https://jengtube.son
 
 ## Features
 
-### Watching
-- **No ads.** Videos are fetched with [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and played with Media3/ExoPlayer, so nothing from Google's ad system loads.
-- **No Shorts.** There's no Shorts tab, and Shorts are filtered out of every list: anything flagged as a Short, `/shorts/` links, and videos under 60 seconds.
-- **Quality, speed and captions** from the player's settings (gear), with a default quality in Settings. Videos resume where you left off.
-- **Player gestures:** double-tap left or right to skip 10 s, long-press for 2x speed, swipe down to shrink to the mini player, swipe up for fullscreen.
-- **Mini player** that stays at the bottom while you browse, with play/pause, next and close.
-- **Background play:** audio keeps going with the screen off or in another app, with controls in the notification, on the lock screen and on headset buttons.
-- **Picture-in-picture:** press Home while a video plays (can be turned off in Settings).
-- **Screen stays on** while a video plays, and goes back to the phone's normal timeout once it's paused, ends or is closed.
-- **Loop:** player settings → Loop video repeats the current video until you turn it off or open another one.
-- **Autoplay and Up next:** when a video ends, the next one from "Up next" plays, like a mix. Previous and next work from the player, the mini player, the notification, the lock screen and headset buttons.
-- **Queue:** long-press any video, or tap its ⋮ button, and choose **Play next** or **Add to queue**. Queued videos play before the related ones, even with autoplay off. The video screen lists the queue with move up/down, remove and clear.
-- **Chapters:** chapter marks on the seek bar, the current chapter's name next to the time, and a row of chapters under the video. Tap one to jump to it.
-- **SponsorBlock:** sponsor segments, self-promotion and "subscribe" reminders are skipped automatically, with a one-tap Undo. Other categories (intro, endcards, preview, filler, non-music parts) can be set to skip, or just be marked on the seek bar with a Skip button. Only a 4-character hash prefix of the video ID is sent to SponsorBlock.
-- **Comments:** a preview under the video, and a full sheet with more comments and replies.
-- **Video page:** readable upload times ("3 days ago"), view counts, an expandable description with clear "...more" / "Show less", like/dislike, subscribe, save to playlist, share, and download.
-- **Web player fallback:** if NewPipe can't play a video (an error, HTTP 403, or no start within 8 s), JengTube switches to YouTube's own mobile player inside the app. Ads, Shorts and the header are hidden, and background play, PiP and lock-screen controls still work. Those videos are remembered, so next time they open in the web player straight away. Settings → Clear web-player list resets this.
-- **Open or share any YouTube link** to JengTube.
+What JengTube does that the free YouTube app doesn't:
 
-### Finding videos
-- **Home tabs:** For you, Music, Gaming, Movies & shows, Podcasts and Live. "For you" is built from what you've watched. Pull down to refresh: it brings new videos and jumps back to the top.
-- **Search** with suggestions and search history.
-- **Voice search:** tap the mic and speak in Thai or English; it listens for both at once.
-- **Search filters:** type (video, channel, playlist), duration, upload date and sort order. Channel and playlist results open their own pages.
-- **Channel pages** with the channel's videos, and **public playlists**.
-
-### Your library (You tab)
-- **History:** a sideways row of recently watched videos with "Show all". This is JengTube's own history, kept on the phone. (YouTube's real watch history isn't available through any API.)
-- **Playlists** and **Liked videos** from your YouTube account.
-- **Downloads**, split into **Videos** and **Audio**:
-  - Save a video in the quality you choose, or as audio only. A video can keep both a video and an audio download at the same time.
-  - Downloads run in the background with a progress notification and play offline.
-  - Audio is saved to the phone's **Music/JengTube** folder, so music apps can play it too.
-
-### Google account (optional, see [SETUP.md](SETUP.md))
-- **Subscriptions tab:** the newest videos from your channels.
-- **New-upload notifications:** a Notifications tab and phone notifications, checked about every 2 hours.
-- **Like/dislike, subscribe/unsubscribe, save to playlists** (including creating a new playlist).
-- **Several Google accounts:** add more and switch between them from the You tab.
-
-### App
-- **English and ไทย:** Settings → Language (System, English or Thai). Dates, view and subscriber counts are in Thai too.
-- **Error reports:** new Error log entries and crashes are sent to the developer and filed as issues in this repo (label `error-report`), with repeats grouped together (see [tools/report-worker](tools/report-worker/README.md)). No account details are sent, stream URLs are stripped of IP addresses and signatures, and Settings → Send error reports turns it off.
-- **Updates itself:** it checks GitHub Releases on start, and from Settings → Check for updates. Android asks once to allow "Install unknown apps".
-- **Settings:** default quality, autoplay, background play, picture-in-picture, SponsorBlock categories, language, clear watch/search history, clear the web-player list, an error log, and sending error reports.
-- **Dark theme** throughout.
+- **No ads.** Videos play through [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and Media3, so nothing from Google's ad system loads.
+- **No Shorts.** No Shorts tab, and Shorts are filtered out of every list.
+- **Background play.** Audio keeps going with the screen off or in another app, with controls in the notification, on the lock screen and on headset buttons.
+- **Picture-in-picture** for every video.
+- **Downloads you keep.** Save a video in the quality you choose, or audio only. Audio goes to the phone's **Music/JengTube** folder, so other music apps can play it too.
+- **SponsorBlock.** Sponsor segments, self-promotion and "subscribe" reminders are skipped automatically, with a one-tap Undo.
+- **No account needed.** "For you" is built from what you watch, and that history stays on the phone. Signing in with Google is optional (see [SETUP.md](SETUP.md)).
 
 ## Install
 
