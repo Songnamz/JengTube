@@ -6,7 +6,7 @@
  * into one issue (as comments) so you see each problem once, with a count.
  *
  * Settings (Worker → Settings → Variables and Secrets):
- *   REPO          plain text  e.g. "Songnamz/JengTube-errors"
+ *   REPO          plain text  e.g. "Songnamz/JengTube"
  *   GITHUB_TOKEN  secret      fine-grained token: only that repo, Issues = Read and write
  *
  * The token never leaves Cloudflare; the app contains no secret.

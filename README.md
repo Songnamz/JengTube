@@ -48,7 +48,7 @@ Website: <https://jengtube.songnam.xyz> · [Privacy Policy](https://jengtube.son
 
 ### App
 - **English and ไทย:** Settings → Language (System, English or Thai). Dates, view and subscriber counts are in Thai too.
-- **Error reports:** new Error log entries and crashes are sent to the developer and filed as GitHub issues in a private repo, with repeats grouped together (see [tools/report-worker](tools/report-worker/README.md)). No account details are sent, stream URLs are stripped of IP addresses and signatures, and Settings → Send error reports turns it off.
+- **Error reports:** new Error log entries and crashes are sent to the developer and filed as issues in this repo (label `error-report`), with repeats grouped together (see [tools/report-worker](tools/report-worker/README.md)). No account details are sent, stream URLs are stripped of IP addresses and signatures, and Settings → Send error reports turns it off.
 - **Updates itself:** it checks GitHub Releases on start, and from Settings → Check for updates. Android asks once to allow "Install unknown apps".
 - **Settings:** default quality, autoplay, background play, picture-in-picture, SponsorBlock categories, language, clear watch/search history, clear the web-player list, an error log, and sending error reports.
 - **Dark theme** throughout.
