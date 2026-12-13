@@ -18,6 +18,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -64,13 +66,22 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     var note by mutableStateOf<String?>(null)
         private set
 
+    /** Goes up whenever a new feed replaces the list, so the screen jumps back to the top. */
+    var feedVersion by mutableStateOf(0)
+        private set
+
     private val cache = mutableMapOf<String, Pair<List<VideoItem>, String?>>()
+
+    /** "For you" videos shown in recent feeds, so a refresh brings new ones first. */
+    private val recentlyShown = LinkedHashSet<String>()
+    private var lastSeeds = emptySet<String>()
 
     init {
         load(selected)
     }
 
     fun select(category: HomeCategory) {
+        if (category != selected) feedVersion++
         selected = category
         load(category)
     }
@@ -88,6 +99,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
         if (refresh) refreshing = true
         error = null
+        if (category.kioskId == YoutubeRepository.FOR_YOU && selected == category) rememberShown(items)
         viewModelScope.launch {
             // Show the feed saved last time right away, then load a fresh one.
             var showingSaved = false
@@ -116,6 +128,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 if (selected == category && replace) {
                     items = list
                     note = message
+                    if (refresh) feedVersion++
                 }
                 fillAvatars(category, list, persist = true, savedNote = message)
             } catch (e: Exception) {
@@ -137,6 +150,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+    }
+
+    private fun rememberShown(shown: List<VideoItem>) {
+        shown.forEach { recentlyShown.remove(it.id); recentlyShown.add(it.id) }
+        while (recentlyShown.size > 400) recentlyShown.remove(recentlyShown.first())
     }
 
     /** Mixes come without channel pictures: look them up, then show them in place. */
@@ -162,7 +180,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             val trending = repo.kiosk("trending_music").items
             return trending to "Watch a few videos and this becomes your own feed. Trending music for now."
         }
-        val seeds = (history.take(4) + history.drop(4).take(16).shuffled().take(4)).distinctBy { it.videoId }
+        // A couple of the latest videos plus a random pick from further back, avoiding the
+        // seeds used last time, so each refresh draws from different mixes.
+        val pool = history.distinctBy { it.videoId }.take(50)
+        val fresh = pool.filterNot { it.videoId in lastSeeds }.ifEmpty { pool }
+        val seeds = (fresh.take(6).shuffled().take(2) + fresh.drop(6).shuffled().take(6)).distinctBy { it.videoId }
+        lastSeeds = seeds.map { it.videoId }.toSet()
         val mixes = coroutineScope {
             seeds.map { seed ->
                 async { runCatching { repo.mix(seed.videoId).filterNot { it.id == seed.videoId } }.getOrDefault(emptyList()) }
@@ -173,20 +196,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val recentlyWatched = history.take(30).map { it.videoId }.toSet()
         val seen = HashSet<String>()
         val feed = mutableListOf<VideoItem>()
-        val iterators = mixes.map { it.iterator() }
+        val iterators = mixes.shuffled().map { it.iterator() }
         var added = true
         while (added && feed.size < 80) {
             added = false
             for (it in iterators) {
                 while (it.hasNext()) {
                     val item = it.next()
-                    if (item.id !in recentlyWatched && seen.add(item.id)) {
+                    if (item.id !in recentlyWatched && item.id !in recentlyShown && seen.add(item.id)) {
                         feed += item
                         added = true
                         break
                     }
                 }
             }
+        }
+        // Not enough new videos: fill up with ones shown before (shuffled) rather than show little.
+        if (feed.size < 40) {
+            feed += mixes.flatten()
+                .filter { it.id !in recentlyWatched && seen.add(it.id) }
+                .shuffled()
+                .take(80 - feed.size)
         }
         return feed to null
     }
@@ -196,6 +226,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val container = LocalContext.current.appContainer
     val vm = viewModel { HomeViewModel(container) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(vm.feedVersion) { if (vm.feedVersion > 0) listState.scrollToItem(0) }
 
     Scaffold(topBar = { MainTopBar(onSearch, onSettings) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -217,7 +249,7 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
             }
             PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 // Always a scrollable list, so pull-to-refresh works even on the empty/error screens.
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp)) {
                     when {
                         vm.loading -> item { Box(Modifier.fillParentMaxSize()) { LoadingBox() } }
                         vm.error != null -> item {
