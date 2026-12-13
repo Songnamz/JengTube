@@ -75,7 +75,8 @@ class Downloads(
     val running: StateFlow<Boolean> = _running
 
     val all = dao.all()
-    fun observe(videoId: String) = dao.observe(videoId)
+    /** This video's downloads: the video one first, then the audio one. */
+    fun observe(videoId: String) = dao.forVideo(videoId)
 
     private val dir: File
         get() = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "downloads").apply { mkdirs() }
@@ -86,21 +87,26 @@ class Downloads(
         scope.launch {
             val left = dao.pending()
             if (left.isNotEmpty()) startService()
-            left.forEach { queue.send(it.videoId) }
+            left.forEach { queue.send(it.downloadId) }
         }
         // Audio saved by the first version sits in the app's storage: move it to Music.
         scope.launch {
             dao.all().first().filter { it.isDone && it.audioOnly && it.filePath?.startsWith("content://") == false }.forEach { e ->
                 val file = File(e.filePath!!)
-                if (file.exists()) publishAudio(file, e)?.let { dao.finish(e.videoId, it, e.bytesTotal) }
+                if (file.exists()) publishAudio(file, e)?.let { dao.finish(e.downloadId, it, e.bytesTotal) }
             }
         }
     }
 
     /** Where a finished download is (a file, or a content:// link for audio in Music), if it is still there. */
-    suspend fun localUri(videoId: String): android.net.Uri? {
-        val entry = dao.get(videoId) ?: return null
-        if (!entry.isDone) return null
+    suspend fun localUri(videoId: String, preferAudio: Boolean = false): android.net.Uri? {
+        val done = dao.listForVideo(videoId).filter { it.isDone }
+        val ordered = if (preferAudio) done.sortedByDescending { it.audioOnly } else done
+        for (entry in ordered) uriOf(entry)?.let { return it }
+        return null
+    }
+
+    private suspend fun uriOf(entry: DownloadEntry): android.net.Uri? {
         val path = entry.filePath ?: return null
         return if (path.startsWith("content://")) {
             val uri = android.net.Uri.parse(path)
@@ -113,7 +119,7 @@ class Downloads(
         }
     }
 
-    suspend fun entry(videoId: String) = dao.get(videoId)
+    suspend fun entry(videoId: String) = dao.listForVideo(videoId).firstOrNull()
 
     /** What can be downloaded for this video, with sizes when the video info is at hand. */
     fun options(info: StreamInfo?): List<DownloadOption> {
@@ -135,16 +141,18 @@ class Downloads(
 
     fun enqueue(url: String, title: String, channelName: String, thumbnailUrl: String?, durationSeconds: Long, quality: String) {
         val videoId = videoIdOf(url) ?: return
+        val id = DownloadEntry.idOf(videoId, quality == AUDIO)
         scope.launch {
-            val old = dao.get(videoId)
+            // Video and audio are separate downloads; a new video quality replaces the old video.
+            val old = dao.get(id)
             if (old?.isActive == true && old.quality == quality) return@launch
             if (old != null) {
-                cancelRunning(videoId)
-                removeFiles(videoId, old)
+                cancelRunning(id)
+                removeFiles(old)
             }
             dao.upsert(
                 DownloadEntry(
-                    videoId = videoId, url = url, title = title, channelName = channelName,
+                    downloadId = id, videoId = videoId, url = url, title = title, channelName = channelName,
                     thumbnailUrl = thumbnailUrl, durationSeconds = durationSeconds,
                     audioOnly = quality == AUDIO, quality = quality, status = DownloadEntry.QUEUED,
                     bytesDone = 0, bytesTotal = 0, filePath = null, error = null,
@@ -152,57 +160,64 @@ class Downloads(
                 )
             )
             startService()
-            queue.send(videoId)
+            queue.send(id)
         }
     }
 
-    fun retry(videoId: String) {
+    fun retry(downloadId: String) {
         scope.launch {
-            dao.status(videoId, DownloadEntry.QUEUED)
+            dao.status(downloadId, DownloadEntry.QUEUED)
             startService()
-            queue.send(videoId)
+            queue.send(downloadId)
         }
     }
 
-    /** Stops a download or deletes a saved video. */
-    fun delete(videoId: String) {
+    /** Stops a download or deletes a saved file. */
+    fun delete(downloadId: String) {
         scope.launch {
-            cancelRunning(videoId)
-            removeFiles(videoId, dao.get(videoId))
-            dao.delete(videoId)
+            cancelRunning(downloadId)
+            dao.get(downloadId)?.let { removeFiles(it) }
+            dao.delete(downloadId)
         }
     }
 
-    private fun cancelRunning(videoId: String) {
-        current?.takeIf { it.first == videoId }?.second?.cancel()
+    private fun cancelRunning(downloadId: String) {
+        current?.takeIf { it.first == downloadId }?.second?.cancel()
     }
 
-    private fun removeFiles(videoId: String, entry: DownloadEntry?) {
-        dir.listFiles()?.filter { it.name.startsWith("$videoId.") }?.forEach { it.delete() }
-        val path = entry?.filePath
+    private fun filesOf(entry: DownloadEntry): List<File> {
+        val v = entry.videoId
+        val names = if (entry.audioOnly) listOf("$v.m4a", "$v.m4a.part")
+        else listOf("$v.mp4", "$v.mp4.part", "$v.video.part", "$v.audio.part")
+        return names.map { File(dir, it) }
+    }
+
+    private fun removeFiles(entry: DownloadEntry) {
+        filesOf(entry).forEach { it.delete() }
+        val path = entry.filePath
         if (path != null && path.startsWith("content://")) {
             runCatching { context.contentResolver.delete(android.net.Uri.parse(path), null, null) }
         }
     }
 
-    private suspend fun runOne(videoId: String) {
-        val entry = dao.get(videoId) ?: return
+    private suspend fun runOne(downloadId: String) {
+        val entry = dao.get(downloadId) ?: return
         if (entry.status != DownloadEntry.QUEUED && entry.status != DownloadEntry.DOWNLOADING) return
         _running.value = true
         val job = scope.launch {
             try {
-                dao.status(videoId, DownloadEntry.DOWNLOADING)
+                dao.status(downloadId, DownloadEntry.DOWNLOADING)
                 notifyProgress(entry.title, 0f)
                 val file = download(entry)
                 val size = file.length()
                 val saved = if (entry.audioOnly) publishAudio(file, entry) ?: file.absolutePath else file.absolutePath
-                dao.finish(videoId, saved, size)
+                dao.finish(downloadId, saved, size)
                 notifyDone(entry.title)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 val message = e.message ?: e.javaClass.simpleName
-                dao.status(videoId, DownloadEntry.FAILED, message)
+                dao.status(downloadId, DownloadEntry.FAILED, message)
                 errorLog.insert(
                     ErrorLogEntry(
                         time = System.currentTimeMillis(), videoUrl = entry.url, stage = "download",
@@ -212,7 +227,7 @@ class Downloads(
                 notifyFailed(entry.title)
             }
         }
-        current = videoId to job
+        current = downloadId to job
         job.join()
         current = null
         if (dao.pending().isEmpty()) {
@@ -229,8 +244,8 @@ class Downloads(
 
         if (entry.audioOnly) {
             val out = File(dir, "${entry.videoId}.m4a")
-            val part = File(dir, "${entry.videoId}.audio.part")
-            fetch(audio, part, entry.videoId, 0, audio.itagItem?.contentLength ?: -1, -1)
+            val part = File(dir, "${entry.videoId}.m4a.part")
+            fetch(audio, part, entry.downloadId, 0, audio.itagItem?.contentLength ?: -1, -1)
             part.renameTo(out)
             return out
         }
@@ -241,7 +256,7 @@ class Downloads(
         if (!video.isVideoOnly) {
             // Video and sound already in one file.
             val part = File(dir, "${entry.videoId}.video.part")
-            fetch(video, part, entry.videoId, 0, video.itagItem?.contentLength ?: -1, -1)
+            fetch(video, part, entry.downloadId, 0, video.itagItem?.contentLength ?: -1, -1)
             part.renameTo(out)
             return out
         }
@@ -250,8 +265,8 @@ class Downloads(
         val total = if (videoSize > 0 && audioSize > 0) videoSize + audioSize else -1
         val videoPart = File(dir, "${entry.videoId}.video.part")
         val audioPart = File(dir, "${entry.videoId}.audio.part")
-        val videoDone = fetch(video, videoPart, entry.videoId, 0, videoSize, total)
-        fetch(audio, audioPart, entry.videoId, videoDone, audioSize, total)
+        val videoDone = fetch(video, videoPart, entry.downloadId, 0, videoSize, total)
+        fetch(audio, audioPart, entry.downloadId, videoDone, audioSize, total)
         val merging = File(dir, "${entry.videoId}.mp4.part")
         notifyProgress(entry.title, -1f)
         withContext(Dispatchers.IO) { Muxer.merge(videoPart, audioPart, merging) }
@@ -294,7 +309,7 @@ class Downloads(
      * Downloads [stream] into [file] in 4 MB pieces (YouTube slows down single big requests),
      * continuing a partial file. Returns the bytes now in the file.
      */
-    private suspend fun fetch(stream: Stream, file: File, videoId: String, before: Long, size: Long, total: Long): Long {
+    private suspend fun fetch(stream: Stream, file: File, downloadId: String, before: Long, size: Long, total: Long): Long {
         if (stream.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP) throw IllegalStateException("This stream can't be downloaded")
         val url = stream.content
         var position = if (file.exists()) file.length() else 0L
@@ -330,7 +345,7 @@ class Downloads(
                             if (now - lastUpdate > 700) {
                                 lastUpdate = now
                                 val done = before + position
-                                dao.progress(videoId, done, if (total > 0) total else size)
+                                dao.progress(downloadId, done, if (total > 0) total else size)
                                 if (total > 0 || size > 0) notifyProgress(null, done.toFloat() / (if (total > 0) total else size))
                             }
                         }
@@ -340,7 +355,7 @@ class Downloads(
                 if (read == 0L || (size <= 0 && read < CHUNK)) break
             }
         }
-        dao.progress(videoId, before + position, if (total > 0) total else position)
+        dao.progress(downloadId, before + position, if (total > 0) total else position)
         return position
     }
 

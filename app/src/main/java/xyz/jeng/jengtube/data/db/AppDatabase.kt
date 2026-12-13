@@ -46,10 +46,31 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** A video can now be downloaded twice: as video and as audio. Key = videoId, or videoId + ".a" for audio. */
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `downloads_new` (`downloadId` TEXT NOT NULL, `videoId` TEXT NOT NULL, `url` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `channelName` TEXT NOT NULL, `thumbnailUrl` TEXT, `durationSeconds` INTEGER NOT NULL, " +
+                "`audioOnly` INTEGER NOT NULL, `quality` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`bytesDone` INTEGER NOT NULL, `bytesTotal` INTEGER NOT NULL, `filePath` TEXT, `error` TEXT, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`downloadId`))"
+        )
+        db.execSQL(
+            "INSERT INTO `downloads_new` SELECT CASE WHEN audioOnly = 1 THEN videoId || '.a' ELSE videoId END, videoId, url, " +
+                "title, channelName, thumbnailUrl, durationSeconds, audioOnly, quality, status, bytesDone, bytesTotal, " +
+                "filePath, error, createdAt FROM `downloads`"
+        )
+        db.execSQL("DROP TABLE `downloads`")
+        db.execSQL("ALTER TABLE `downloads_new` RENAME TO `downloads`")
+    }
+}
+
 /** A video saved on the phone (or on its way there). */
 @Entity(tableName = "downloads")
 data class DownloadEntry(
-    @PrimaryKey val videoId: String,
+    @PrimaryKey val downloadId: String,
+    val videoId: String,
     val url: String,
     val title: String,
     val channelName: String,
@@ -74,6 +95,8 @@ data class DownloadEntry(
         const val DOWNLOADING = "downloading"
         const val DONE = "done"
         const val FAILED = "failed"
+
+        fun idOf(videoId: String, audioOnly: Boolean) = if (audioOnly) "$videoId.a" else videoId
     }
 }
 
@@ -82,11 +105,14 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
     fun all(): Flow<List<DownloadEntry>>
 
-    @Query("SELECT * FROM downloads WHERE videoId = :videoId")
-    fun observe(videoId: String): Flow<DownloadEntry?>
+    @Query("SELECT * FROM downloads WHERE videoId = :videoId ORDER BY audioOnly")
+    fun forVideo(videoId: String): Flow<List<DownloadEntry>>
 
-    @Query("SELECT * FROM downloads WHERE videoId = :videoId")
-    suspend fun get(videoId: String): DownloadEntry?
+    @Query("SELECT * FROM downloads WHERE videoId = :videoId ORDER BY audioOnly")
+    suspend fun listForVideo(videoId: String): List<DownloadEntry>
+
+    @Query("SELECT * FROM downloads WHERE downloadId = :id")
+    suspend fun get(id: String): DownloadEntry?
 
     @Query("SELECT * FROM downloads WHERE status IN ('queued', 'downloading') ORDER BY createdAt")
     suspend fun pending(): List<DownloadEntry>
@@ -94,17 +120,17 @@ interface DownloadDao {
     @Upsert
     suspend fun upsert(entry: DownloadEntry)
 
-    @Query("UPDATE downloads SET bytesDone = :done, bytesTotal = :total WHERE videoId = :videoId")
-    suspend fun progress(videoId: String, done: Long, total: Long)
+    @Query("UPDATE downloads SET bytesDone = :done, bytesTotal = :total WHERE downloadId = :id")
+    suspend fun progress(id: String, done: Long, total: Long)
 
-    @Query("UPDATE downloads SET status = :status, error = :error WHERE videoId = :videoId")
-    suspend fun status(videoId: String, status: String, error: String? = null)
+    @Query("UPDATE downloads SET status = :status, error = :error WHERE downloadId = :id")
+    suspend fun status(id: String, status: String, error: String? = null)
 
-    @Query("UPDATE downloads SET status = 'done', filePath = :path, bytesDone = :size, bytesTotal = :size, error = NULL WHERE videoId = :videoId")
-    suspend fun finish(videoId: String, path: String, size: Long)
+    @Query("UPDATE downloads SET status = 'done', filePath = :path, bytesDone = :size, bytesTotal = :size, error = NULL WHERE downloadId = :id")
+    suspend fun finish(id: String, path: String, size: Long)
 
-    @Query("DELETE FROM downloads WHERE videoId = :videoId")
-    suspend fun delete(videoId: String)
+    @Query("DELETE FROM downloads WHERE downloadId = :id")
+    suspend fun delete(id: String)
 }
 
 /** A new upload from a subscribed channel, for the Notifications tab. */
@@ -253,7 +279,7 @@ interface ErrorLogDao {
         SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class,
         UploadNotification::class, DownloadEntry::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -267,7 +293,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "jengtube.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

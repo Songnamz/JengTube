@@ -36,7 +36,8 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -87,7 +88,7 @@ fun LibraryScreen(
     onOpenPlaylist: (id: String, title: String) -> Unit,
     onShowHistory: () -> Unit,
     onShowPlaylists: () -> Unit,
-    onShowDownloads: () -> Unit,
+    onShowDownloads: (audio: Boolean) -> Unit,
     onOpenChannel: (url: String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
@@ -227,20 +228,39 @@ fun LibraryScreen(
 
             // --- Downloads ---
             item {
+                Text(
+                    "Downloads",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                )
+            }
+            item {
                 val downloadsFlow = remember { container.downloads.all }
                 val saved by downloadsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-                val active = saved.count { it.isActive }
-                LibraryRow(
-                    Icons.Outlined.Download,
-                    "Downloads",
-                    when {
+                fun summary(list: List<xyz.jeng.jengtube.data.db.DownloadEntry>, empty: String): String {
+                    val active = list.count { it.isActive }
+                    val done = list.count { it.isDone }
+                    return when {
+                        active > 0 && done > 0 -> "$done saved · $active downloading"
                         active > 0 -> "$active downloading"
-                        saved.isEmpty() -> "Watch videos without internet"
-                        else -> "${saved.count { it.isDone }} saved on this phone"
-                    },
-                    modifier = Modifier.padding(top = 4.dp),
-                    onClick = onShowDownloads,
-                )
+                        done > 0 -> "$done saved"
+                        else -> empty
+                    }
+                }
+                Column {
+                    LibraryRow(
+                        Icons.Outlined.Movie,
+                        "Videos",
+                        summary(saved.filter { !it.audioOnly }, "Watch videos without internet"),
+                        onClick = { onShowDownloads(false) },
+                    )
+                    LibraryRow(
+                        Icons.Outlined.Headphones,
+                        "Audio",
+                        summary(saved.filter { it.audioOnly }, "Saved in Music/JengTube"),
+                        onClick = { onShowDownloads(true) },
+                    )
+                }
             }
         }
     }

@@ -34,17 +34,18 @@ import xyz.jeng.jengtube.ui.components.VideoRow
 import xyz.jeng.jengtube.ui.video.qualityText
 import xyz.jeng.jengtube.ui.video.sizeText
 
-/** Videos saved on the phone, and the ones still downloading. */
+/** Saved videos, or saved audio ([audio]), and the ones still downloading. */
 @Composable
-fun DownloadsScreen(onBack: () -> Unit, onPlay: (DownloadEntry) -> Unit) {
+fun DownloadsScreen(audio: Boolean, onBack: () -> Unit, onPlay: (DownloadEntry) -> Unit) {
     val downloads = LocalContext.current.appContainer.downloads
     val entriesFlow = remember { downloads.all }
-    val entries by entriesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val allEntries by entriesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val entries = allEntries?.filter { it.audioOnly == audio }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Downloads") },
+                title = { Text(if (audio) "Downloaded audio" else "Downloaded videos") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
@@ -52,14 +53,15 @@ fun DownloadsScreen(onBack: () -> Unit, onPlay: (DownloadEntry) -> Unit) {
         val list = entries
         if (list != null && list.isEmpty()) {
             MessageBox(
-                "No downloads",
-                "Tap Download under a video to watch it without internet.",
+                if (audio) "No audio downloads" else "No video downloads",
+                if (audio) "Tap Download under a video and choose Audio only. It's saved in Music/JengTube."
+                else "Tap Download under a video to watch it without internet.",
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
             return@Scaffold
         }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(list.orEmpty(), key = { it.videoId }) { entry ->
+            items(list.orEmpty(), key = { it.downloadId }) { entry ->
                 Column {
                     VideoRow(
                         title = entry.title,
@@ -76,13 +78,13 @@ fun DownloadsScreen(onBack: () -> Unit, onPlay: (DownloadEntry) -> Unit) {
                         thumbnailUrl = entry.thumbnailUrl,
                         durationSeconds = entry.durationSeconds,
                         isLive = false,
-                        onClick = { if (entry.isDone) onPlay(entry) else if (entry.status == DownloadEntry.FAILED) downloads.retry(entry.videoId) },
+                        onClick = { if (entry.isDone) onPlay(entry) else if (entry.status == DownloadEntry.FAILED) downloads.retry(entry.downloadId) },
                         trailing = {
                             Column {
                                 if (entry.status == DownloadEntry.FAILED) {
-                                    IconButton(onClick = { downloads.retry(entry.videoId) }) { Icon(Icons.Outlined.Refresh, "Retry") }
+                                    IconButton(onClick = { downloads.retry(entry.downloadId) }) { Icon(Icons.Outlined.Refresh, "Retry") }
                                 }
-                                IconButton(onClick = { downloads.delete(entry.videoId) }) {
+                                IconButton(onClick = { downloads.delete(entry.downloadId) }) {
                                     Icon(Icons.Outlined.Delete, if (entry.isActive) "Cancel" else "Delete")
                                 }
                             }

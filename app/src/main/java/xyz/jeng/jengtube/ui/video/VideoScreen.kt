@@ -161,7 +161,7 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
     val comments = state.url?.let { rememberCommentsState(it) }
     if (commentsSheet && comments != null) CommentsSheet(comments) { commentsSheet = false }
     val downloadEntryFlow = remember(state.videoId) { state.videoId?.let { context.appContainer.downloads.observe(it) } }
-    val downloadEntry = downloadEntryFlow?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val downloadEntries = downloadEntryFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -285,16 +285,19 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                 Pill(
                     icon = {
                         Icon(
-                            if (downloadEntry?.isDone == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
+                            if (downloadEntries.any { it.isDone }) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
                             null,
                             Modifier.size(18.dp),
                         )
                     },
-                    text = when {
-                        downloadEntry == null -> "Download"
-                        downloadEntry.isDone -> "Downloaded"
-                        downloadEntry.isActive -> "${(downloadEntry.progress * 100).toInt()}%"
-                        else -> "Failed"
+                    text = run {
+                        val active = downloadEntries.firstOrNull { it.isActive }
+                        when {
+                            active != null -> "${(active.progress * 100).toInt()}%"
+                            downloadEntries.any { it.isDone } -> "Downloaded"
+                            downloadEntries.isNotEmpty() -> "Failed"
+                            else -> "Download"
+                        }
                     },
                     onClick = { downloadSheet = true },
                 )

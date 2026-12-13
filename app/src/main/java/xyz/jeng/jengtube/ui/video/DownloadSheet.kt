@@ -51,71 +51,88 @@ fun qualityText(entry: DownloadEntry) = if (entry.audioOnly) "Audio only" else e
 fun placeText(entry: DownloadEntry) =
     if (entry.filePath?.startsWith("content://") == true) "Music/JengTube on your phone" else "In JengTube (You → Downloads)"
 
-/** Pick a quality to save the current video, or see / delete the saved copy. */
+/**
+ * Pick a quality to save the current video. A video can have one video download and one audio
+ * download at the same time; both are listed here with their progress and a delete button.
+ */
 @Composable
 fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDismiss: () -> Unit) {
     val downloads = LocalContext.current.appContainer.downloads
     val videoId = state.videoId ?: return
-    val entryFlow = remember(videoId) { downloads.observe(videoId) }
-    val entry by entryFlow.collectAsStateWithLifecycle(initialValue = null)
+    val entriesFlow = remember(videoId) { downloads.observe(videoId) }
+    val entries by entriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val options = remember(videoId, state.details) { controller.downloadOptions() }
     val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp).verticalScroll(rememberScrollState())) {
             Text("Download", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            val e = entry
-            if (e != null) {
-                when {
-                    e.isDone -> ListItem(
-                        headlineContent = { Text("Saved on this phone") },
-                        supportingContent = {
-                            Text(listOf(qualityText(e), sizeText(e.bytesTotal), placeText(e)).filter { it.isNotEmpty() }.joinToString(" · "))
-                        },
-                        leadingContent = { Icon(Icons.Outlined.DownloadDone, null) },
-                        colors = itemColors,
-                    )
-                    e.isActive -> Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text(
-                            if (e.status == DownloadEntry.QUEUED) "Waiting… (${qualityText(e)})"
-                            else "Downloading ${qualityText(e)} · ${(e.progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        LinearProgressIndicator(progress = { e.progress }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                    }
-                    else -> ListItem(
-                        headlineContent = { Text("Download failed") },
-                        supportingContent = { Text(e.error ?: "Unknown error", maxLines = 3) },
-                        leadingContent = { Icon(Icons.Outlined.Refresh, null) },
-                        colors = itemColors,
-                        modifier = Modifier.clickable { downloads.retry(videoId) },
-                    )
-                }
-                ListItem(
-                    headlineContent = { Text(if (e.isActive) "Cancel download" else "Delete download") },
-                    leadingContent = { Icon(Icons.Outlined.Delete, null) },
-                    colors = itemColors,
-                    modifier = Modifier.clickable { downloads.delete(videoId) },
-                )
+            entries.forEach { e -> SavedEntry(e, itemColors) }
+            if (entries.isNotEmpty()) {
                 Text(
-                    "Or save it again in another quality:",
+                    "Save (a new video quality replaces the saved video):",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
                 )
             }
             options.forEach { option ->
+                val audio = option.quality == Downloads.AUDIO
+                val saved = entries.firstOrNull { it.audioOnly == audio && it.quality == option.quality && (it.isDone || it.isActive) }
                 ListItem(
                     headlineContent = { Text(option.label) },
-                    supportingContent = sizeText(option.size).takeIf { it.isNotEmpty() }?.let { { Text("About $it") } },
-                    leadingContent = { Icon(if (option.quality == Downloads.AUDIO) Icons.Outlined.Headphones else Icons.Outlined.Movie, null) },
+                    supportingContent = when {
+                        saved?.isDone == true -> { { Text("Saved") } }
+                        saved != null -> { { Text("Downloading…") } }
+                        else -> sizeText(option.size).takeIf { it.isNotEmpty() }?.let { { Text("About $it") } }
+                    },
+                    leadingContent = { Icon(if (audio) Icons.Outlined.Headphones else Icons.Outlined.Movie, null) },
+                    trailingContent = { if (saved?.isDone == true) Icon(Icons.Outlined.DownloadDone, null) },
                     colors = itemColors,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.clickable(enabled = saved == null) {
                         controller.download(option.quality)
                         onDismiss()
                     },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SavedEntry(e: DownloadEntry, itemColors: androidx.compose.material3.ListItemColors) {
+    val downloads = LocalContext.current.appContainer.downloads
+    val kind = if (e.audioOnly) "Audio" else "Video ${e.quality}"
+    when {
+        e.isDone -> ListItem(
+            headlineContent = { Text("$kind saved") },
+            supportingContent = { Text(listOf(sizeText(e.bytesTotal), placeText(e)).filter { it.isNotEmpty() }.joinToString(" · ")) },
+            leadingContent = { Icon(Icons.Outlined.DownloadDone, null) },
+            trailingContent = {
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Delete") }
+            },
+            colors = itemColors,
+        )
+        e.isActive -> ListItem(
+            headlineContent = {
+                Text(if (e.status == DownloadEntry.QUEUED) "$kind · waiting…" else "$kind · ${(e.progress * 100).toInt()}%")
+            },
+            supportingContent = { LinearProgressIndicator(progress = { e.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) },
+            leadingContent = { Icon(if (e.audioOnly) Icons.Outlined.Headphones else Icons.Outlined.Movie, null) },
+            trailingContent = {
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Cancel") }
+            },
+            colors = itemColors,
+        )
+        else -> ListItem(
+            headlineContent = { Text("$kind · download failed") },
+            supportingContent = { Text((e.error ?: "Unknown error") + "\nTap to try again", maxLines = 3) },
+            leadingContent = { Icon(Icons.Outlined.Refresh, null) },
+            trailingContent = {
+                androidx.compose.material3.IconButton(onClick = { downloads.delete(e.downloadId) }) { Icon(Icons.Outlined.Delete, "Delete") }
+            },
+            colors = itemColors,
+            modifier = Modifier.clickable { downloads.retry(e.downloadId) },
+        )
     }
 }

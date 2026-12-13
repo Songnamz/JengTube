@@ -153,7 +153,15 @@ fun PlayerBox(
     ) {
         PlayerSurface(player, Modifier.fillMaxSize())
 
-        // While extracting, show the thumbnail so the screen isn't empty.
+        // While extracting (or for a downloaded audio file), show the thumbnail so the screen isn't empty.
+        if (state.offlineAudio && !state.loading) {
+            AsyncImage(
+                model = state.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (state.loading || (state.error != null && progress.duration == 0L)) {
             AsyncImage(
                 model = state.thumbnailUrl,

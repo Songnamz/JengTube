@@ -99,6 +99,8 @@ data class PlaybackUiState(
     val activeSegment: SkipSegment? = null,
     /** Playing a downloaded file. */
     val offline: Boolean = false,
+    /** Playing a downloaded audio file (no picture: show the thumbnail). */
+    val offlineAudio: Boolean = false,
 ) {
     val hasVideo get() = url != null
     val isWeb get() = mode == PlayerMode.WEB
@@ -333,10 +335,11 @@ class PlaybackController(
         }
     }
 
-    fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true) {
+    /** [preferAudio]: play the downloaded audio file of this video rather than the downloaded video. */
+    fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true, preferAudio: Boolean = false) {
         val videoId = videoIdOf(url)
         val current = _state.value
-        if (videoId != null && videoId == current.videoId && current.error == null) {
+        if (videoId != null && videoId == current.videoId && current.error == null && current.offlineAudio == preferAudio) {
             if (expand) setExpanded(true)
             if (!activePlayer.isPlaying) activePlayer.play()
             return
@@ -372,7 +375,7 @@ class PlaybackController(
         startService()
 
         loadJob = scope.launch {
-            val local = videoId?.let { downloads.localUri(it) }
+            val local = videoId?.let { downloads.localUri(it, preferAudio) }
             if (local != null) {
                 loadOffline(local, videoId!!, url)
             } else if (videoId != null && fallbacks.contains(videoId)) {
@@ -401,7 +404,8 @@ class PlaybackController(
             isLive = false,
             related = emptyList(),
         )
-        _state.update { it.copy(details = minimal, offline = true) }
+        val audioOnly = file.toString().startsWith("content://") || file.path.orEmpty().endsWith(".m4a")
+        _state.update { it.copy(details = minimal, offline = true, offlineAudio = audioOnly) }
         val resumeAt = resumePositionMs(videoId, minimal.durationSeconds, false)
         val item = androidx.media3.common.MediaItem.Builder()
             .setUri(file)
