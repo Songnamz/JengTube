@@ -32,14 +32,14 @@ class VideoStatsResolver(private val account: GoogleAccount) {
     private fun VideoItem.missingStats() = !isLive && (viewCount < 0 || uploadedText.isNullOrBlank())
 
     suspend fun fill(items: List<VideoItem>): List<VideoItem> {
-        val missing = items.filter { it.missingStats() && it.id !in cache }.map { it.id }.distinct()
+        val missing = items.filter { it.missingStats() && !cache.containsKey(it.id) }.map { it.id }.distinct()
         if (missing.isNotEmpty()) {
             if (account.isSignedIn) {
                 runCatching { account.api.videoStats(missing) }.getOrNull()?.forEach { (id, stats) ->
                     cache[id] = Stats(stats.first, stats.second)
                 }
             }
-            val stillMissing = missing.filter { it !in cache }.take(MAX_PAGE_LOOKUPS)
+            val stillMissing = missing.filter { !cache.containsKey(it) }.take(MAX_PAGE_LOOKUPS)
             if (stillMissing.isNotEmpty()) {
                 coroutineScope {
                     val limit = Semaphore(6)
