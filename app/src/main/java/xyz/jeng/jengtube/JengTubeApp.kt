@@ -22,6 +22,12 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // A crash is saved and sent as an error report on the next start.
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            xyz.jeng.jengtube.report.ErrorReporter.recordCrash(this, error)
+            previousHandler?.uncaughtException(thread, error)
+        }
         xyz.jeng.jengtube.i18n.I18n.init(this)
 
         val downloader = DownloaderImpl.init()
@@ -34,6 +40,7 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
         org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.setConsentAccepted(true)
 
         container = AppContainer(this)
+        container.errorReporter.start()
         // Channel pictures saved on the phone (small file; read off the main thread).
         Thread { xyz.jeng.jengtube.data.AvatarCache.attach(filesDir) }.start()
     }

@@ -26,6 +26,8 @@ data class AppSettings(
     val sponsorSkip: Set<String> = xyz.jeng.jengtube.sponsor.SponsorBlock.DEFAULT_SKIP,
     /** Download quality last picked ("720p", or "audio"). */
     val downloadQuality: String = "720p",
+    /** Send new Error log entries and crashes to the developer. */
+    val sendErrorReports: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -38,6 +40,7 @@ class SettingsRepository(private val context: Context) {
         val sponsorBlock = booleanPreferencesKey("sponsorblock")
         val sponsorSkip = stringSetPreferencesKey("sponsorblock_skip")
         val downloadQuality = stringPreferencesKey("download_quality")
+        val sendErrorReports = booleanPreferencesKey("send_error_reports")
         val googleSignedIn = booleanPreferencesKey("google_signed_in")
         val uploadsChecked = booleanPreferencesKey("uploads_checked")
         val googleAccounts = stringPreferencesKey("google_accounts")
@@ -55,6 +58,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSponsorBlock(value: Boolean) = context.dataStore.edit { it[Keys.sponsorBlock] = value }
     suspend fun setSponsorSkip(value: Set<String>) = context.dataStore.edit { it[Keys.sponsorSkip] = value }
     suspend fun setDownloadQuality(value: String) = context.dataStore.edit { it[Keys.downloadQuality] = value }
+    suspend fun setSendErrorReports(value: Boolean) = context.dataStore.edit { it[Keys.sendErrorReports] = value }
 
     /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
     suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
@@ -80,6 +84,7 @@ class SettingsRepository(private val context: Context) {
         sponsorBlock = this[Keys.sponsorBlock] ?: true,
         sponsorSkip = this[Keys.sponsorSkip] ?: xyz.jeng.jengtube.sponsor.SponsorBlock.DEFAULT_SKIP,
         downloadQuality = this[Keys.downloadQuality] ?: "720p",
+        sendErrorReports = this[Keys.sendErrorReports] ?: true,
     )
 
     companion object {

@@ -21,6 +21,9 @@ class AppContainer(context: Context) {
     val updater = xyz.jeng.jengtube.update.Updater(context.applicationContext)
     val downloads = xyz.jeng.jengtube.download.Downloads(context.applicationContext, youtube, database.downloadDao(), errorLog)
     val sponsorBlock by lazy { xyz.jeng.jengtube.sponsor.SponsorBlock(xyz.jeng.jengtube.extractor.DownloaderImpl.getInstance().client) }
+    val errorReporter = xyz.jeng.jengtube.report.ErrorReporter(
+        context.applicationContext, errorLog, settings, { xyz.jeng.jengtube.extractor.DownloaderImpl.getInstance().client },
+    )
     val playback = xyz.jeng.jengtube.player.PlaybackController(
         context.applicationContext, youtube, settings, watchHistory, errorLog, fallbackVideos, downloads, { sponsorBlock },
     )

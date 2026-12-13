@@ -186,6 +186,11 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                 supportingContent = { Text(tr("Playback and extraction errors you can copy")) },
                 modifier = Modifier.clickable(onClick = onErrorLog),
             )
+            SwitchItem(
+                tr("Send error reports"),
+                tr("Errors and crashes go to the developer so they can be fixed. No account details are sent."),
+                settings.sendErrorReports,
+            ) { scope.launch { container.settings.setSendErrorReports(it) } }
             val updateState by container.updater.state.collectAsStateWithLifecycle()
             ListItem(
                 headlineContent = { Text(tr("Check for updates")) },

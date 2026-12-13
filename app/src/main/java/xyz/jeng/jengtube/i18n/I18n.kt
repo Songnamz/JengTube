@@ -390,4 +390,7 @@ private val TH: Map<String, String> = mapOf(
     "Queue" to "คิว",
     "Move up" to "เลื่อนขึ้น",
     "Move down" to "เลื่อนลง",
+    "Send error reports" to "ส่งรายงานข้อผิดพลาด",
+    "Errors and crashes go to the developer so they can be fixed. No account details are sent." to
+        "ส่งข้อผิดพลาดและการแครชให้ผู้พัฒนาเพื่อแก้ไข ไม่มีการส่งข้อมูลบัญชี",
 )
