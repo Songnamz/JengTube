@@ -171,7 +171,7 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
                         }
                     }
                 }
-                item {
+                if (!container.account.isMyChannel(channel.id)) item {
                     val subscribed = subState.subscriptionId != null
                     Button(
                         onClick = { actions.toggleSubscribe("https://www.youtube.com/channel/${channel.id}") },

@@ -78,6 +78,13 @@ class GoogleAccount(private val context: Context, private val settings: Settings
     private var pending: String? = null
 
     val isSignedIn: Boolean get() = _state.value is AccountState.SignedIn
+
+    /** The signed-in account's own channel (you can't subscribe to yourself). Takes a channel URL or id. */
+    fun isMyChannel(channelUrlOrId: String?): Boolean {
+        val mine = (_state.value as? AccountState.SignedIn)?.profile?.channelId ?: return false
+        val id = channelUrlOrId?.trimEnd('/')?.substringAfterLast('/') ?: return false
+        return id == mine
+    }
     val currentEmail: String? get() = current
 
     private fun request(email: String?): AuthorizationRequest =

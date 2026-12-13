@@ -286,7 +286,7 @@ private fun VideoDetailsList(
                     }
                 }
                 val subscribed = accountState.subscriptionId != null
-                androidx.compose.material3.Button(
+                if (!context.appContainer.account.isMyChannel(details.channelUrl)) androidx.compose.material3.Button(
                     onClick = { accountActions.toggleSubscribe(details.channelUrl) },
                     enabled = !accountState.busy,
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
