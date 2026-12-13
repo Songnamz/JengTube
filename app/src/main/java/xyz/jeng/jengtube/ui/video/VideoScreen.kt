@@ -8,6 +8,11 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.account.Rating
 import xyz.jeng.jengtube.ui.account.AccountErrorDialog
 import xyz.jeng.jengtube.ui.account.SaveToPlaylistSheet
@@ -150,6 +155,13 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
     val context = LocalContext.current
     val details = state.details
     var descriptionOpen by remember(state.videoId) { mutableStateOf(false) }
+    var downloadSheet by remember { mutableStateOf(false) }
+    var commentsSheet by remember(state.videoId) { mutableStateOf(false) }
+    if (downloadSheet) DownloadSheet(controller, state) { downloadSheet = false }
+    val comments = state.url?.let { rememberCommentsState(it) }
+    if (commentsSheet && comments != null) CommentsSheet(comments) { commentsSheet = false }
+    val downloadEntryFlow = remember(state.videoId) { state.videoId?.let { context.appContainer.downloads.observe(it) } }
+    val downloadEntry = downloadEntryFlow?.collectAsStateWithLifecycle(initialValue = null)?.value
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -271,6 +283,22 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     onClick = { requireSignIn("save to playlists") { saveSheet = true } },
                 )
                 Pill(
+                    icon = {
+                        Icon(
+                            if (downloadEntry?.isDone == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
+                            null,
+                            Modifier.size(18.dp),
+                        )
+                    },
+                    text = when {
+                        downloadEntry == null -> "Download"
+                        downloadEntry.isDone -> "Downloaded"
+                        downloadEntry.isActive -> "${(downloadEntry.progress * 100).toInt()}%"
+                        else -> "Failed"
+                    },
+                    onClick = { downloadSheet = true },
+                )
+                Pill(
                     icon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
                     text = "Share",
                     onClick = {
@@ -303,6 +331,64 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     )
                 }
             }
+        }
+
+        if (details.chapters.size > 1) {
+            item {
+                Text(
+                    "Chapters",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
+                )
+            }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(details.chapters, key = { "ch-" + it.startMs }) { chapter ->
+                        Column(
+                            Modifier
+                                .width(150.dp)
+                                .clickable { controller.seekTo(chapter.startMs) },
+                        ) {
+                            Box {
+                                coil3.compose.AsyncImage(
+                                    model = chapter.thumbnailUrl ?: details.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .background(Surface2, RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(8.dp)),
+                                )
+                                Text(
+                                    Format.millis(chapter.startMs),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(4.dp)
+                                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                            Text(
+                                chapter.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (comments != null && !details.isLive) {
+            item { CommentsPreview(comments) { commentsSheet = true } }
         }
 
         if (details.related.isNotEmpty()) {

@@ -1,0 +1,387 @@
+package xyz.jeng.jengtube.download
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.AudioTrackType
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.Stream
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.VideoStream
+import xyz.jeng.jengtube.MainActivity
+import xyz.jeng.jengtube.data.YoutubeRepository
+import xyz.jeng.jengtube.data.db.DownloadDao
+import xyz.jeng.jengtube.data.db.DownloadEntry
+import xyz.jeng.jengtube.data.db.ErrorLogDao
+import xyz.jeng.jengtube.data.db.ErrorLogEntry
+import xyz.jeng.jengtube.data.videoIdOf
+import xyz.jeng.jengtube.extractor.DownloaderImpl
+import java.io.File
+import java.io.FileOutputStream
+
+/** One choice in the Download sheet. [size] is in bytes, -1 if unknown. */
+data class DownloadOption(val quality: String, val label: String, val size: Long)
+
+/**
+ * Saves videos on the phone, one at a time, in the app's own storage (removed with the app).
+ * Video and audio come from YouTube separately (up to 1080p H.264 + AAC) and are merged into
+ * one MP4; "Audio only" saves the M4A as it is. Interrupted downloads continue where they
+ * stopped, also after the app was closed.
+ */
+class Downloads(
+    private val context: Context,
+    private val repo: YoutubeRepository,
+    private val dao: DownloadDao,
+    private val errorLog: ErrorLogDao,
+) {
+    companion object {
+        const val AUDIO = "audio"
+        private const val CHUNK = 4L * 1024 * 1024
+        private const val CHANNEL = "downloads"
+        const val NOTIFICATION_ID = 7301
+        val QUALITIES = listOf("1080p", "720p", "480p", "360p", "240p", "144p")
+        private val POST_BODY = byteArrayOf(0x78, 0)
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queue = Channel<String>(Channel.UNLIMITED)
+    private val client: OkHttpClient get() = DownloaderImpl.getInstance().client
+    private var current: Pair<String, Job>? = null
+
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = _running
+
+    val all = dao.all()
+    fun observe(videoId: String) = dao.observe(videoId)
+
+    private val dir: File
+        get() = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "downloads").apply { mkdirs() }
+
+    init {
+        scope.launch { for (id in queue) runOne(id) }
+        // Finish what was left when the app was closed.
+        scope.launch {
+            val left = dao.pending()
+            if (left.isNotEmpty()) startService()
+            left.forEach { queue.send(it.videoId) }
+        }
+    }
+
+    /** Local file of a finished download, if it is still there. */
+    suspend fun fileFor(videoId: String): File? {
+        val entry = dao.get(videoId) ?: return null
+        if (!entry.isDone) return null
+        return entry.filePath?.let(::File)?.takeIf { it.exists() }
+    }
+
+    suspend fun entry(videoId: String) = dao.get(videoId)
+
+    /** What can be downloaded for this video, with sizes when the video info is at hand. */
+    fun options(info: StreamInfo?): List<DownloadOption> {
+        val audio = info?.let { bestAudio(it) }
+        val audioSize = audio?.itagItem?.contentLength ?: -1L
+        val video = if (info == null) {
+            QUALITIES.map { DownloadOption(it, it, -1) }
+        } else {
+            QUALITIES.mapNotNull { q ->
+                val stream = pickVideo(info, q.removeSuffix("p").toInt()) ?: return@mapNotNull null
+                if (heightOf(stream) != q.removeSuffix("p").toInt()) return@mapNotNull null
+                val size = stream.itagItem?.contentLength?.takeIf { it > 0 }
+                    ?.let { if (stream.isVideoOnly && audioSize > 0) it + audioSize else it } ?: -1L
+                DownloadOption(q, q, size)
+            }
+        }
+        return video + DownloadOption(AUDIO, "Audio only", audioSize)
+    }
+
+    fun enqueue(url: String, title: String, channelName: String, thumbnailUrl: String?, durationSeconds: Long, quality: String) {
+        val videoId = videoIdOf(url) ?: return
+        scope.launch {
+            val old = dao.get(videoId)
+            if (old?.isActive == true && old.quality == quality) return@launch
+            if (old != null) {
+                cancelRunning(videoId)
+                removeFiles(videoId)
+            }
+            dao.upsert(
+                DownloadEntry(
+                    videoId = videoId, url = url, title = title, channelName = channelName,
+                    thumbnailUrl = thumbnailUrl, durationSeconds = durationSeconds,
+                    audioOnly = quality == AUDIO, quality = quality, status = DownloadEntry.QUEUED,
+                    bytesDone = 0, bytesTotal = 0, filePath = null, error = null,
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+            startService()
+            queue.send(videoId)
+        }
+    }
+
+    fun retry(videoId: String) {
+        scope.launch {
+            dao.status(videoId, DownloadEntry.QUEUED)
+            startService()
+            queue.send(videoId)
+        }
+    }
+
+    /** Stops a download or deletes a saved video. */
+    fun delete(videoId: String) {
+        scope.launch {
+            cancelRunning(videoId)
+            removeFiles(videoId)
+            dao.delete(videoId)
+        }
+    }
+
+    private fun cancelRunning(videoId: String) {
+        current?.takeIf { it.first == videoId }?.second?.cancel()
+    }
+
+    private fun removeFiles(videoId: String) {
+        dir.listFiles()?.filter { it.name.startsWith("$videoId.") }?.forEach { it.delete() }
+    }
+
+    private suspend fun runOne(videoId: String) {
+        val entry = dao.get(videoId) ?: return
+        if (entry.status != DownloadEntry.QUEUED && entry.status != DownloadEntry.DOWNLOADING) return
+        _running.value = true
+        val job = scope.launch {
+            try {
+                dao.status(videoId, DownloadEntry.DOWNLOADING)
+                notifyProgress(entry.title, 0f)
+                val file = download(entry)
+                dao.finish(videoId, file.absolutePath, file.length())
+                notifyDone(entry.title)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val message = e.message ?: e.javaClass.simpleName
+                dao.status(videoId, DownloadEntry.FAILED, message)
+                errorLog.insert(
+                    ErrorLogEntry(
+                        time = System.currentTimeMillis(), videoUrl = entry.url, stage = "download",
+                        message = message, stackTrace = e.stackTraceToString(),
+                    )
+                )
+                notifyFailed(entry.title)
+            }
+        }
+        current = videoId to job
+        job.join()
+        current = null
+        if (dao.pending().isEmpty()) {
+            _running.value = false
+            context.stopService(Intent(context, DownloadService::class.java))
+        }
+    }
+
+    private suspend fun download(entry: DownloadEntry): File {
+        // Stream links expire after a few hours: always ask YouTube for fresh ones.
+        val info = repo.streamInfo(entry.url)
+        if (info.duration <= 0 && info.streamType.name.contains("LIVE")) throw IllegalStateException("Live streams can't be downloaded")
+        val audio = bestAudio(info) ?: throw IllegalStateException("No downloadable audio for this video")
+
+        if (entry.audioOnly) {
+            val out = File(dir, "${entry.videoId}.m4a")
+            val part = File(dir, "${entry.videoId}.audio.part")
+            fetch(audio, part, entry.videoId, 0, audio.itagItem?.contentLength ?: -1, -1)
+            part.renameTo(out)
+            return out
+        }
+
+        val height = entry.quality.removeSuffix("p").toIntOrNull() ?: 720
+        val video = pickVideo(info, height) ?: throw IllegalStateException("No downloadable video for this quality")
+        val out = File(dir, "${entry.videoId}.mp4")
+        if (!video.isVideoOnly) {
+            // Video and sound already in one file.
+            val part = File(dir, "${entry.videoId}.video.part")
+            fetch(video, part, entry.videoId, 0, video.itagItem?.contentLength ?: -1, -1)
+            part.renameTo(out)
+            return out
+        }
+        val videoSize = video.itagItem?.contentLength ?: -1
+        val audioSize = audio.itagItem?.contentLength ?: -1
+        val total = if (videoSize > 0 && audioSize > 0) videoSize + audioSize else -1
+        val videoPart = File(dir, "${entry.videoId}.video.part")
+        val audioPart = File(dir, "${entry.videoId}.audio.part")
+        val videoDone = fetch(video, videoPart, entry.videoId, 0, videoSize, total)
+        fetch(audio, audioPart, entry.videoId, videoDone, audioSize, total)
+        val merging = File(dir, "${entry.videoId}.mp4.part")
+        notifyProgress(entry.title, -1f)
+        withContext(Dispatchers.IO) { Muxer.merge(videoPart, audioPart, merging) }
+        videoPart.delete()
+        audioPart.delete()
+        merging.renameTo(out)
+        return out
+    }
+
+    /**
+     * Downloads [stream] into [file] in 4 MB pieces (YouTube slows down single big requests),
+     * continuing a partial file. Returns the bytes now in the file.
+     */
+    private suspend fun fetch(stream: Stream, file: File, videoId: String, before: Long, size: Long, total: Long): Long {
+        if (stream.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP) throw IllegalStateException("This stream can't be downloaded")
+        val url = stream.content
+        var position = if (file.exists()) file.length() else 0L
+        if (size > 0 && position >= size) return position
+        var request = 0
+        var lastUpdate = 0L
+        FileOutputStream(file, true).use { out ->
+            while (size <= 0 || position < size) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                val end = if (size > 0) minOf(position + CHUNK, size) - 1 else position + CHUNK - 1
+                val builder = okhttp3.Request.Builder()
+                    .url("$url&rn=${request++}&range=$position-$end")
+                    .post(POST_BODY.toRequestBody())
+                    .header("User-Agent", DownloaderImpl.USER_AGENT)
+                    .header("Accept-Encoding", "identity")
+                if (YoutubeParsingHelper.isWebStreamingUrl(url)) {
+                    builder.header("Origin", "https://www.youtube.com").header("Referer", "https://www.youtube.com/")
+                }
+                val read = client.newCall(builder.build()).execute().use { response ->
+                    if (response.code == 416) return@use 0L
+                    if (!response.isSuccessful) throw IllegalStateException("Download failed: HTTP ${response.code}")
+                    var count = 0L
+                    response.body.byteStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            kotlin.coroutines.coroutineContext.ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            count += n
+                            position += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastUpdate > 700) {
+                                lastUpdate = now
+                                val done = before + position
+                                dao.progress(videoId, done, if (total > 0) total else size)
+                                if (total > 0 || size > 0) notifyProgress(null, done.toFloat() / (if (total > 0) total else size))
+                            }
+                        }
+                    }
+                    count
+                }
+                if (read == 0L || (size <= 0 && read < CHUNK)) break
+            }
+        }
+        dao.progress(videoId, before + position, if (total > 0) total else position)
+        return position
+    }
+
+    // ---- Stream choice ----
+
+    private fun heightOf(stream: VideoStream): Int =
+        Regex("(\\d+)p").find(stream.resolution.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+            ?: minOf(stream.height, stream.width).takeIf { it > 0 } ?: 0
+
+    private fun isAvc(stream: VideoStream) =
+        stream.format == MediaFormat.MPEG_4 && stream.codec.orEmpty().lowercase().let { it.isEmpty() || it.startsWith("avc") }
+
+    /** Highest H.264 MP4 stream not above [height] (else the lowest), preferring 30 fps for size. */
+    private fun pickVideo(info: StreamInfo, height: Int): VideoStream? {
+        val usable = (info.videoOnlyStreams + info.videoStreams)
+            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrEmpty() && isAvc(it) && heightOf(it) > 0 }
+        val fit = usable.filter { heightOf(it) <= height }
+        val pool = fit.ifEmpty { usable.filter { h -> heightOf(h) == usable.minOfOrNull { heightOf(it) } } }
+        return pool.sortedWith(
+            compareByDescending<VideoStream> { heightOf(it) }.thenByDescending { it.fps }.thenBy { if (it.isVideoOnly) 0 else 1 }
+        ).firstOrNull()
+    }
+
+    private fun bestAudio(info: StreamInfo): AudioStream? {
+        val usable = info.audioStreams.filter {
+            it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrEmpty() && it.format == MediaFormat.M4A
+        }
+        val original = usable.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { usable }
+        return original.maxByOrNull { it.averageBitrate }
+    }
+
+    // ---- Notification / service ----
+
+    private fun startService() {
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        } catch (e: Exception) {
+            // Started from the background on a newer Android: the download still runs while the app is open.
+        }
+    }
+
+    private var currentTitle = ""
+
+    private fun manager() = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager().createNotificationChannel(
+                NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = "Videos being saved on the phone" }
+            )
+        }
+    }
+
+    private fun openApp() = PendingIntent.getActivity(
+        context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** [progress] -1 = indeterminate (merging). */
+    fun progressNotification(title: String? = null, progress: Float = 0f): android.app.Notification {
+        ensureChannel()
+        if (title != null) currentTitle = title
+        return NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(currentTitle.ifEmpty { "Downloading" })
+            .setContentText(if (progress < 0) "Finishing…" else "Downloading · ${(progress * 100).toInt()}%")
+            .setProgress(100, (progress.coerceAtLeast(0f) * 100).toInt(), progress < 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp())
+            .build()
+    }
+
+    private fun notifyProgress(title: String?, progress: Float) {
+        runCatching { manager().notify(NOTIFICATION_ID, progressNotification(title, progress)) }
+    }
+
+    private fun notifyDone(title: String) = notifyEnd(title, "Downloaded", android.R.drawable.stat_sys_download_done)
+    private fun notifyFailed(title: String) = notifyEnd(title, "Download failed", android.R.drawable.stat_notify_error)
+
+    private fun notifyEnd(title: String, text: String, icon: Int) {
+        ensureChannel()
+        runCatching {
+            manager().notify(
+                title.hashCode(),
+                NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(icon)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .setContentIntent(openApp())
+                    .build(),
+            )
+        }
+    }
+}

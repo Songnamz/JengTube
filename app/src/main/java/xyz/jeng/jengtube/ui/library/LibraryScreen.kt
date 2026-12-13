@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -86,6 +87,7 @@ fun LibraryScreen(
     onOpenPlaylist: (id: String, title: String) -> Unit,
     onShowHistory: () -> Unit,
     onShowPlaylists: () -> Unit,
+    onShowDownloads: () -> Unit,
     onOpenChannel: (url: String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
@@ -182,6 +184,24 @@ fun LibraryScreen(
                         }
                     }
                 }
+            }
+
+            // --- Downloads ---
+            item {
+                val downloadsFlow = remember { container.downloads.all }
+                val saved by downloadsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                val active = saved.count { it.isActive }
+                LibraryRow(
+                    Icons.Outlined.Download,
+                    "Downloads",
+                    when {
+                        active > 0 -> "$active downloading"
+                        saved.isEmpty() -> "Watch videos without internet"
+                        else -> "${saved.count { it.isDone }} saved on this phone"
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                    onClick = onShowDownloads,
+                )
             }
 
             // --- Playlists: same sideways row as History ---

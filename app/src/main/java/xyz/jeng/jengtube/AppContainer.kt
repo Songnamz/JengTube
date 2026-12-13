@@ -19,8 +19,10 @@ class AppContainer(context: Context) {
     val account = xyz.jeng.jengtube.account.GoogleAccount(context.applicationContext, settings)
     val avatars = xyz.jeng.jengtube.data.AvatarResolver(youtube, account)
     val updater = xyz.jeng.jengtube.update.Updater(context.applicationContext)
+    val downloads = xyz.jeng.jengtube.download.Downloads(context.applicationContext, youtube, database.downloadDao(), errorLog)
+    val sponsorBlock by lazy { xyz.jeng.jengtube.sponsor.SponsorBlock(xyz.jeng.jengtube.extractor.DownloaderImpl.getInstance().client) }
     val playback = xyz.jeng.jengtube.player.PlaybackController(
-        context.applicationContext, youtube, settings, watchHistory, errorLog, fallbackVideos,
+        context.applicationContext, youtube, settings, watchHistory, errorLog, fallbackVideos, downloads, { sponsorBlock },
     )
 }
 

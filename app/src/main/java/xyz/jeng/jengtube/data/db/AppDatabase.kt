@@ -34,6 +34,79 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `downloads` (`videoId` TEXT NOT NULL, `url` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`channelName` TEXT NOT NULL, `thumbnailUrl` TEXT, `durationSeconds` INTEGER NOT NULL, " +
+                "`audioOnly` INTEGER NOT NULL, `quality` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`bytesDone` INTEGER NOT NULL, `bytesTotal` INTEGER NOT NULL, `filePath` TEXT, `error` TEXT, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`videoId`))"
+        )
+    }
+}
+
+/** A video saved on the phone (or on its way there). */
+@Entity(tableName = "downloads")
+data class DownloadEntry(
+    @PrimaryKey val videoId: String,
+    val url: String,
+    val title: String,
+    val channelName: String,
+    val thumbnailUrl: String?,
+    val durationSeconds: Long,
+    val audioOnly: Boolean,
+    /** What was asked for: "720p" or "audio". */
+    val quality: String,
+    val status: String,
+    val bytesDone: Long,
+    val bytesTotal: Long,
+    val filePath: String?,
+    val error: String?,
+    val createdAt: Long,
+) {
+    val isDone get() = status == DONE
+    val isActive get() = status == QUEUED || status == DOWNLOADING
+    val progress get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
+
+    companion object {
+        const val QUEUED = "queued"
+        const val DOWNLOADING = "downloading"
+        const val DONE = "done"
+        const val FAILED = "failed"
+    }
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
+    fun all(): Flow<List<DownloadEntry>>
+
+    @Query("SELECT * FROM downloads WHERE videoId = :videoId")
+    fun observe(videoId: String): Flow<DownloadEntry?>
+
+    @Query("SELECT * FROM downloads WHERE videoId = :videoId")
+    suspend fun get(videoId: String): DownloadEntry?
+
+    @Query("SELECT * FROM downloads WHERE status IN ('queued', 'downloading') ORDER BY createdAt")
+    suspend fun pending(): List<DownloadEntry>
+
+    @Upsert
+    suspend fun upsert(entry: DownloadEntry)
+
+    @Query("UPDATE downloads SET bytesDone = :done, bytesTotal = :total WHERE videoId = :videoId")
+    suspend fun progress(videoId: String, done: Long, total: Long)
+
+    @Query("UPDATE downloads SET status = :status, error = :error WHERE videoId = :videoId")
+    suspend fun status(videoId: String, status: String, error: String? = null)
+
+    @Query("UPDATE downloads SET status = 'done', filePath = :path, bytesDone = :size, bytesTotal = :size, error = NULL WHERE videoId = :videoId")
+    suspend fun finish(videoId: String, path: String, size: Long)
+
+    @Query("DELETE FROM downloads WHERE videoId = :videoId")
+    suspend fun delete(videoId: String)
+}
+
 /** A new upload from a subscribed channel, for the Notifications tab. */
 @Entity(tableName = "upload_notifications")
 data class UploadNotification(
@@ -178,9 +251,9 @@ interface ErrorLogDao {
 @Database(
     entities = [
         SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class,
-        UploadNotification::class,
+        UploadNotification::class, DownloadEntry::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -189,11 +262,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun errorLogDao(): ErrorLogDao
     abstract fun fallbackVideoDao(): FallbackVideoDao
     abstract fun uploadNotificationDao(): UploadNotificationDao
+    abstract fun downloadDao(): DownloadDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "jengtube.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

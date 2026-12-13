@@ -42,6 +42,9 @@ import xyz.jeng.jengtube.data.settings.SettingsRepository
 import xyz.jeng.jengtube.data.toVideoItems
 import xyz.jeng.jengtube.data.videoIdOf
 import xyz.jeng.jengtube.player.web.WebPlayer
+import xyz.jeng.jengtube.download.Downloads
+import xyz.jeng.jengtube.sponsor.SkipSegment
+import xyz.jeng.jengtube.sponsor.SponsorBlock
 
 data class VideoDetails(
     val title: String,
@@ -57,7 +60,10 @@ data class VideoDetails(
     val durationSeconds: Long,
     val isLive: Boolean,
     val related: List<VideoItem>,
+    val chapters: List<Chapter> = emptyList(),
 )
+
+data class Chapter(val title: String, val startMs: Long, val thumbnailUrl: String?)
 
 enum class PlayerMode { NATIVE, WEB }
 
@@ -85,6 +91,14 @@ data class PlaybackUiState(
     val hasPrevious: Boolean = false,
     /** True while the full video screen is shown (false = mini player). */
     val expanded: Boolean = false,
+    /** SponsorBlock parts of this video (shown on the seek bar). */
+    val segments: List<SkipSegment> = emptyList(),
+    /** Just skipped automatically: "Skipped sponsor · Undo". */
+    val skipNotice: SkipSegment? = null,
+    /** Playing a part that isn't skipped automatically: offer a Skip button. */
+    val activeSegment: SkipSegment? = null,
+    /** Playing a downloaded file. */
+    val offline: Boolean = false,
 ) {
     val hasVideo get() = url != null
     val isWeb get() = mode == PlayerMode.WEB
@@ -108,6 +122,8 @@ class PlaybackController(
     private val watchHistory: WatchHistoryDao,
     private val errorLog: ErrorLogDao,
     private val fallbacks: FallbackVideoDao,
+    private val downloads: Downloads,
+    private val sponsorBlock: () -> SponsorBlock,
 ) {
     // Declared first: the call watcher started in init may use them right away.
     private val callLog = mutableListOf<String>()
@@ -126,9 +142,26 @@ class PlaybackController(
     private val backStack = ArrayDeque<VideoItem>()
     private val recentIds = ArrayDeque<String>()
     private var autoplay = true
+    private var sponsorEnabled = true
+    private var sponsorSkip: Set<String> = SponsorBlock.DEFAULT_SKIP
+    private val skippedSegments = HashSet<String>()
+    private var noticeJob: Job? = null
 
     init {
-        scope.launch { settings.settings.collect { s -> autoplay = s.autoplay; _state.update { it.copy(autoplay = s.autoplay) } } }
+        scope.launch {
+            settings.settings.collect { s ->
+                autoplay = s.autoplay
+                sponsorEnabled = s.sponsorBlock
+                sponsorSkip = s.sponsorSkip
+                _state.update { it.copy(autoplay = s.autoplay) }
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                delay(300)
+                checkSegments()
+            }
+        }
     }
 
     val player: ExoPlayer by lazy { createPlayer() }
@@ -174,6 +207,10 @@ class PlaybackController(
                 val message = "${error.errorCodeName}: ${rootMessage(error)}"
                 logError("playback", error, message)
                 if (_state.value.isWeb) return
+                if (_state.value.offline) {
+                    _state.update { it.copy(error = "The downloaded file couldn't play: $message", loading = false) }
+                    return
+                }
                 if (_state.value.videoId != null) {
                     // Remember videos YouTube refuses to serve us (HTTP 403 etc.).
                     val remember = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
@@ -325,6 +362,9 @@ class PlaybackController(
             autoplay = autoplay,
             hasPrevious = backStack.isNotEmpty(),
         )
+        skippedSegments.clear()
+        noticeJob?.cancel()
+        loadSegments(videoId)
         // Loop is per video, like on YouTube.
         player.repeatMode = Player.REPEAT_MODE_OFF
         web.loop = false
@@ -332,12 +372,145 @@ class PlaybackController(
         startService()
 
         loadJob = scope.launch {
-            if (videoId != null && fallbacks.contains(videoId)) {
+            val file = videoId?.let { downloads.fileFor(it) }
+            if (file != null) {
+                loadOffline(file, videoId!!, url)
+            } else if (videoId != null && fallbacks.contains(videoId)) {
                 startWeb(reason = null)
             } else {
                 loadNative(url, videoId)
             }
         }
+    }
+
+    /** A downloaded video: plays from the phone; details (comments, Up next) load if online. */
+    private suspend fun loadOffline(file: java.io.File, videoId: String, url: String) {
+        val entry = downloads.entry(videoId)
+        val minimal = VideoDetails(
+            title = entry?.title ?: _state.value.title,
+            channelName = entry?.channelName ?: _state.value.channelName,
+            channelUrl = _state.value.preview?.channelUrl,
+            channelAvatarUrl = _state.value.preview?.channelAvatarUrl,
+            subscriberCount = -1,
+            viewCount = -1,
+            likeCount = -1,
+            uploadedText = null,
+            description = "",
+            thumbnailUrl = entry?.thumbnailUrl ?: _state.value.thumbnailUrl,
+            durationSeconds = entry?.durationSeconds ?: 0,
+            isLive = false,
+            related = emptyList(),
+        )
+        _state.update { it.copy(details = minimal, offline = true) }
+        val resumeAt = resumePositionMs(videoId, minimal.durationSeconds, false)
+        val item = androidx.media3.common.MediaItem.Builder()
+            .setUri(Uri.fromFile(file))
+            .setMediaId(videoId)
+            .setMediaMetadata(currentMetadata())
+            .build()
+        player.setMediaItem(item, resumeAt)
+        player.prepare()
+        player.playWhenReady = true
+        player.playbackParameters = PlaybackParameters(_state.value.speed)
+        _state.update { it.copy(loading = false) }
+        recordHistory(videoId, url, resumeAt)
+        try {
+            val info = repo.streamInfo(url)
+            if (_state.value.videoId == videoId) {
+                currentInfo = info
+                _state.update { it.copy(details = info.toDetails()) }
+                updateUpNext()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Offline: the saved title and picture are enough.
+        }
+    }
+
+    // ---- SponsorBlock ----
+
+    private fun loadSegments(videoId: String?) {
+        if (videoId == null || !sponsorEnabled) return
+        scope.launch {
+            val segments = try {
+                sponsorBlock().segments(videoId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                emptyList()
+            }
+            if (_state.value.videoId == videoId) _state.update { it.copy(segments = segments) }
+        }
+    }
+
+    /** Runs a few times a second: skips marked parts, or offers a Skip button. */
+    private fun checkSegments() {
+        val s = _state.value
+        if (!s.hasVideo || s.loading || s.segments.isEmpty() || !sponsorEnabled) {
+            if (s.activeSegment != null) _state.update { it.copy(activeSegment = null) }
+            return
+        }
+        val p = activePlayer
+        val position = p.currentPosition
+        val inside = s.segments.firstOrNull { position >= it.startMs && position < it.endMs - 300 }
+        if (inside != null && p.isPlaying && inside.category in sponsorSkip && inside.uuid !in skippedSegments) {
+            skippedSegments += inside.uuid
+            p.seekTo(inside.endMs)
+            _state.update { it.copy(skipNotice = inside, activeSegment = null) }
+            noticeJob?.cancel()
+            noticeJob = scope.launch {
+                delay(5_000)
+                _state.update { it.copy(skipNotice = null) }
+            }
+            return
+        }
+        val offer = inside?.takeIf { it.category !in sponsorSkip || it.uuid in skippedSegments }
+        if (offer != s.activeSegment) _state.update { it.copy(activeSegment = offer) }
+    }
+
+    /** "Skip" button for a part that isn't skipped automatically. */
+    fun skipSegment(segment: SkipSegment) {
+        skippedSegments += segment.uuid
+        activePlayer.seekTo(segment.endMs)
+        _state.update { it.copy(activeSegment = null) }
+    }
+
+    /** "Undo" after an automatic skip: back to where the part starts (it won't be skipped again). */
+    fun undoSkip() {
+        val segment = _state.value.skipNotice ?: return
+        noticeJob?.cancel()
+        activePlayer.seekTo(segment.startMs)
+        _state.update { it.copy(skipNotice = null) }
+    }
+
+    fun dismissSkipNotice() {
+        noticeJob?.cancel()
+        _state.update { it.copy(skipNotice = null) }
+    }
+
+    /** Jump to a point of the video (chapters). */
+    fun seekTo(positionMs: Long) {
+        activePlayer.seekTo(positionMs)
+        if (!activePlayer.playWhenReady) activePlayer.play()
+    }
+
+    // ---- Downloads ----
+
+    fun downloadOptions() = downloads.options(currentInfo)
+
+    fun download(quality: String) {
+        val s = _state.value
+        val url = s.url ?: return
+        downloads.enqueue(
+            url = url,
+            title = s.title,
+            channelName = s.channelName,
+            thumbnailUrl = s.thumbnailUrl,
+            durationSeconds = s.details?.durationSeconds ?: s.preview?.durationSeconds ?: 0,
+            quality = quality,
+        )
+        scope.launch { settings.setDownloadQuality(quality) }
     }
 
     private suspend fun loadNative(url: String, videoId: String?) {
@@ -765,6 +938,7 @@ class PlaybackController(
         durationSeconds = duration,
         isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
         related = relatedItems.toVideoItems(),
+        chapters = streamSegments.orEmpty().map { Chapter(it.title.orEmpty(), it.startTimeSeconds * 1000L, it.previewUrl) },
     )
 
     private fun StreamInfo.toMetadata(): MediaMetadata = MediaMetadata.Builder()

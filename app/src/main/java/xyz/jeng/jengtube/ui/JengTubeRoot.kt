@@ -221,6 +221,7 @@ private fun MainUi(
                         onOpenPlaylist = { id, title -> nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title)) },
                         onShowHistory = { nav.navigate("history") },
                         onShowPlaylists = { nav.navigate("playlists") },
+                        onShowDownloads = { nav.navigate("downloads") },
                         onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
                         onSearch = openSearch,
                         onSettings = openSettings,
@@ -258,6 +259,21 @@ private fun MainUi(
                 }
                 composable("history") {
                     HistoryScreen(onBack = { nav.popBackStack() }, onPlay = { entry -> playback.play(entry.url, entry.toPreview()) })
+                }
+                composable("downloads") {
+                    xyz.jeng.jengtube.ui.library.DownloadsScreen(
+                        onBack = { nav.popBackStack() },
+                        onPlay = { d ->
+                            playback.play(
+                                d.url,
+                                VideoItem(
+                                    url = d.url, id = d.videoId, title = d.title, thumbnailUrl = d.thumbnailUrl,
+                                    channelName = d.channelName, channelUrl = null, channelAvatarUrl = null, viewCount = -1,
+                                    durationSeconds = d.durationSeconds, uploadedText = null, isLive = false,
+                                ),
+                            )
+                        },
+                    )
                 }
                 composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onPlay = play) }
                 composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onErrorLog = { nav.navigate("errors") }) }

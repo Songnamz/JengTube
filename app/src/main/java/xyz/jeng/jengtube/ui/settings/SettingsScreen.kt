@@ -6,7 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +77,7 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
     var qualityDialog by remember { mutableStateOf(false) }
+    var sponsorDialog by remember { mutableStateOf(false) }
     val fallbackCountFlow = remember { container.fallbackVideos.count() }
     val fallbackCount by fallbackCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
@@ -95,6 +98,20 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
             SwitchItem("Picture-in-picture", "Shrink the video to a floating window when you press Home", settings.autoPip) {
                 scope.launch { container.settings.setAutoPip(it) }
             }
+
+            HorizontalDivider()
+            SectionTitle("SponsorBlock")
+            SwitchItem("Skip sponsors", "Skip parts other viewers marked on SponsorBlock", settings.sponsorBlock) {
+                scope.launch { container.settings.setSponsorBlock(it) }
+            }
+            ListItem(
+                headlineContent = { Text("What to skip") },
+                supportingContent = {
+                    val names = xyz.jeng.jengtube.sponsor.SponsorBlock.CATEGORIES.filter { it.key in settings.sponsorSkip }.map { it.label }
+                    Text(if (names.isEmpty()) "Nothing (only marked on the seek bar)" else names.joinToString(", "))
+                },
+                modifier = Modifier.clickable(enabled = settings.sponsorBlock) { sponsorDialog = true },
+            )
 
             HorizontalDivider()
             SectionTitle("Data")
@@ -170,6 +187,43 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit) {
                 modifier = Modifier.clickable { container.updater.check() },
             )
         }
+    }
+
+    if (sponsorDialog) {
+        AlertDialog(
+            onDismissRequest = { sponsorDialog = false },
+            confirmButton = { TextButton(onClick = { sponsorDialog = false }) { Text("Done") } },
+            title = { Text("Skip automatically") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    xyz.jeng.jengtube.sponsor.SponsorBlock.CATEGORIES.forEach { category ->
+                        val checked = category.key in settings.sponsorSkip
+                        ListItem(
+                            headlineContent = { Text(category.label) },
+                            leadingContent = {
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier
+                                        .padding(top = 2.dp)
+                                        .size(12.dp)
+                                        .background(androidx.compose.ui.graphics.Color(category.color), androidx.compose.foundation.shape.CircleShape),
+                                )
+                            },
+                            trailingContent = { androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null) },
+                            modifier = Modifier.clickable {
+                                val next = if (checked) settings.sponsorSkip - category.key else settings.sponsorSkip + category.key
+                                scope.launch { container.settings.setSponsorSkip(next) }
+                            },
+                        )
+                    }
+                    Text(
+                        "Parts you don't skip still show on the seek bar, with a Skip button while they play.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+        )
     }
 
     if (qualityDialog) {

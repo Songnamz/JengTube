@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,12 @@ data class AppSettings(
     val autoPip: Boolean = true,
     /** Play the next "Up next" video when one finishes. */
     val autoplay: Boolean = true,
+    /** Skip parts marked on SponsorBlock. */
+    val sponsorBlock: Boolean = true,
+    /** SponsorBlock categories skipped automatically (others are only marked on the seek bar). */
+    val sponsorSkip: Set<String> = xyz.jeng.jengtube.sponsor.SponsorBlock.DEFAULT_SKIP,
+    /** Download quality last picked ("720p", or "audio"). */
+    val downloadQuality: String = "720p",
 )
 
 class SettingsRepository(private val context: Context) {
@@ -28,6 +35,9 @@ class SettingsRepository(private val context: Context) {
         val background = booleanPreferencesKey("background_play")
         val autoPip = booleanPreferencesKey("auto_pip")
         val autoplay = booleanPreferencesKey("autoplay")
+        val sponsorBlock = booleanPreferencesKey("sponsorblock")
+        val sponsorSkip = stringSetPreferencesKey("sponsorblock_skip")
+        val downloadQuality = stringPreferencesKey("download_quality")
         val googleSignedIn = booleanPreferencesKey("google_signed_in")
         val uploadsChecked = booleanPreferencesKey("uploads_checked")
         val googleAccounts = stringPreferencesKey("google_accounts")
@@ -42,6 +52,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBackgroundPlay(value: Boolean) = context.dataStore.edit { it[Keys.background] = value }
     suspend fun setAutoPip(value: Boolean) = context.dataStore.edit { it[Keys.autoPip] = value }
     suspend fun setAutoplay(value: Boolean) = context.dataStore.edit { it[Keys.autoplay] = value }
+    suspend fun setSponsorBlock(value: Boolean) = context.dataStore.edit { it[Keys.sponsorBlock] = value }
+    suspend fun setSponsorSkip(value: Set<String>) = context.dataStore.edit { it[Keys.sponsorSkip] = value }
+    suspend fun setDownloadQuality(value: String) = context.dataStore.edit { it[Keys.downloadQuality] = value }
 
     /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
     suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
@@ -64,6 +77,9 @@ class SettingsRepository(private val context: Context) {
         backgroundPlay = this[Keys.background] ?: true,
         autoPip = this[Keys.autoPip] ?: true,
         autoplay = this[Keys.autoplay] ?: true,
+        sponsorBlock = this[Keys.sponsorBlock] ?: true,
+        sponsorSkip = this[Keys.sponsorSkip] ?: xyz.jeng.jengtube.sponsor.SponsorBlock.DEFAULT_SKIP,
+        downloadQuality = this[Keys.downloadQuality] ?: "720p",
     )
 
     companion object {

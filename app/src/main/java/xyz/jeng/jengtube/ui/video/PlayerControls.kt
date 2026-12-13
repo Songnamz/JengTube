@@ -219,6 +219,16 @@ fun PlayerBox(
                 onInteract = { seekFlashKey++ },
             )
         }
+
+        if (!state.loading) {
+            SkipBadge(
+                controller,
+                state,
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = if (controlsVisible) 84.dp else 16.dp),
+            )
+        }
     }
 
     if (showSettings) {
@@ -226,6 +236,7 @@ fun PlayerBox(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ControlsLayer(
     controller: PlaybackController,
@@ -308,7 +319,19 @@ private fun ControlsLayer(
                     color = Color.White,
                     fontSize = 12.sp,
                 )
-                Spacer(Modifier.weight(1f))
+                val chapter = chapterAt(state.details?.chapters.orEmpty(), shown)
+                if (chapter != null && chapter.title.isNotBlank()) {
+                    Text(
+                        "  ·  ${chapter.title}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 IconButton(onClick = onToggleFullscreen) {
                     Icon(
                         if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
@@ -318,6 +341,11 @@ private fun ControlsLayer(
                 }
             }
             if (progress.duration > 0) {
+                val sliderColors = SliderDefaults.colors(
+                    thumbColor = JengRed,
+                    activeTrackColor = JengRed,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                )
                 Slider(
                     value = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f),
                     onValueChange = { dragging = it; onInteract() },
@@ -325,11 +353,13 @@ private fun ControlsLayer(
                         dragging?.let { player.seekTo((it * progress.duration).toLong()) }
                         dragging = null
                     },
-                    colors = SliderDefaults.colors(
-                        thumbColor = JengRed,
-                        activeTrackColor = JengRed,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                    ),
+                    colors = sliderColors,
+                    track = { sliderState ->
+                        Box(contentAlignment = Alignment.Center) {
+                            SliderDefaults.Track(sliderState = sliderState, colors = sliderColors)
+                            SeekMarks(state.segments, state.details?.chapters.orEmpty(), progress.duration)
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp),
                 )
             }
@@ -419,5 +449,6 @@ private fun WebPlayerBox(
         ) {
             Icon(Icons.Outlined.Settings, "Settings", tint = Color.White)
         }
+        SkipBadge(controller, state, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp))
     }
 }

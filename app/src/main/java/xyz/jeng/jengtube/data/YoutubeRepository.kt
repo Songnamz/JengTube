@@ -10,10 +10,37 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.Description
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
+import androidx.core.text.HtmlCompat
 
 data class FeedPage(val items: List<VideoItem>, val nextPage: Page?, val correctedQuery: String? = null)
 
 data class HomeCategory(val kioskId: String, val label: String)
+
+data class CommentItem(
+    val id: String,
+    val author: String,
+    val authorAvatarUrl: String?,
+    val authorUrl: String?,
+    val text: String,
+    val likeCount: Int,
+    val published: String?,
+    val replyCount: Int,
+    val repliesPage: Page?,
+    val pinned: Boolean,
+    val hearted: Boolean,
+    val byUploader: Boolean,
+)
+
+data class CommentsPage(
+    val items: List<CommentItem>,
+    val nextPage: Page?,
+    /** -1 when YouTube doesn't say. */
+    val count: Int = -1,
+    val disabled: Boolean = false,
+)
 
 /** All network access to YouTube goes through NewPipeExtractor here. Every call runs on IO. */
 class YoutubeRepository {
@@ -164,4 +191,42 @@ class YoutubeRepository {
     suspend fun streamInfo(url: String): StreamInfo = withContext(Dispatchers.IO) {
         StreamInfo.getInfo(service, url)
     }
+
+    /** First page of a video's comments (top comments first, like YouTube). */
+    suspend fun comments(videoUrl: String): CommentsPage = withContext(Dispatchers.IO) {
+        val info = CommentsInfo.getInfo(service, videoUrl)
+        CommentsPage(
+            items = info.relatedItems.map { it.toComment() },
+            nextPage = info.nextPage,
+            count = info.commentsCount,
+            disabled = info.isCommentsDisabled,
+        )
+    }
+
+    /** More comments, or a comment's replies (pass its [CommentItem.repliesPage]). */
+    suspend fun moreComments(videoUrl: String, page: Page): CommentsPage = withContext(Dispatchers.IO) {
+        val more = CommentsInfo.getMoreItems(service, videoUrl, page)
+        CommentsPage(more.items.map { it.toComment() }, more.nextPage)
+    }
+
+    private fun CommentsInfoItem.toComment() = CommentItem(
+        id = commentId.orEmpty(),
+        author = uploaderName.orEmpty(),
+        authorAvatarUrl = uploaderAvatars.best(96),
+        authorUrl = uploaderUrl,
+        text = commentText?.let { d ->
+            if (d.type() == Description.Type.HTML) {
+                HtmlCompat.fromHtml(d.content(), HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
+            } else {
+                d.content().orEmpty()
+            }
+        }.orEmpty(),
+        likeCount = likeCount,
+        published = textualUploadDate,
+        replyCount = replyCount,
+        repliesPage = replies,
+        pinned = isPinned,
+        hearted = isHeartedByUploader,
+        byUploader = isChannelOwner,
+    )
 }
