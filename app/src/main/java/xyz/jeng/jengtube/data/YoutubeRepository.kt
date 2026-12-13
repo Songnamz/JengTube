@@ -80,6 +80,50 @@ class YoutubeRepository {
         )
     }
 
+    private fun filteredQuery(query: String, filters: SearchFilters) = service.searchQHFactory.fromQuery(
+        query,
+        listOf(
+            when (filters.type) {
+                SearchType.VIDEOS -> YoutubeSearchQueryHandlerFactory.VIDEOS
+                SearchType.CHANNELS -> YoutubeSearchQueryHandlerFactory.CHANNELS
+                SearchType.PLAYLISTS -> YoutubeSearchQueryHandlerFactory.PLAYLISTS
+            }
+        ),
+        "",
+    )
+
+    /** Search with YouTube's filters (type, duration, upload date, sort). */
+    suspend fun search(query: String, filters: SearchFilters): SearchPage = withContext(Dispatchers.IO) {
+        val handler = filteredQuery(query, filters)
+        val extractor = FilteredSearchExtractor(service, handler, filters.toParam())
+        extractor.fetchPage()
+        val info = SearchInfo.getInfo(extractor)
+        SearchPage(
+            results = info.relatedItems.toSearchResults(),
+            nextPage = info.nextPage,
+            correctedQuery = info.searchSuggestion?.takeIf { info.isCorrectedSearch },
+        )
+    }
+
+    suspend fun searchMore(query: String, filters: SearchFilters, page: Page): SearchPage = withContext(Dispatchers.IO) {
+        val more = SearchInfo.getMoreItems(service, filteredQuery(query, filters), page)
+        SearchPage(more.items.toSearchResults(), more.nextPage)
+    }
+
+    /** A public playlist's videos (no sign-in needed). */
+    suspend fun playlist(id: String): List<VideoItem> = withContext(Dispatchers.IO) {
+        val url = "https://www.youtube.com/playlist?list=$id"
+        val info = PlaylistInfo.getInfo(service, url)
+        val items = info.relatedItems.toVideoItems().toMutableList()
+        var next = info.nextPage
+        while (next != null && items.size < 500) {
+            val more = PlaylistInfo.getMoreItems(service, url, next)
+            items += more.items.toVideoItems()
+            next = more.nextPage
+        }
+        items.distinctBy { it.id }
+    }
+
     suspend fun searchMore(query: String, page: Page): FeedPage = withContext(Dispatchers.IO) {
         val more = SearchInfo.getMoreItems(service, searchQuery(query), page)
         FeedPage(more.items.toVideoItems(), more.nextPage)

@@ -34,9 +34,11 @@ import xyz.jeng.jengtube.ui.components.VideoRow
 
 /** One of your playlists, or your liked videos ([LIKED]). */
 @Composable
-fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
-    val api = LocalContext.current.appContainer.account.api
-    val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "playlist-$playlistId") { PlaylistViewModel(api, playlistId) }
+fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit, public: Boolean = false) {
+    val container = LocalContext.current.appContainer
+    val vm = androidx.lifecycle.viewmodel.compose.viewModel(key = "playlist-$playlistId-$public") {
+        PlaylistViewModel(container.account.api, playlistId, if (public) container.youtube else null)
+    }
     val videos = vm.videos
     val error = vm.error
 
@@ -65,7 +67,12 @@ fun PlaylistScreen(playlistId: String, title: String, onBack: () -> Unit, onPlay
 const val LIKED = "liked"
 
 /** Keeps the playlist's videos while it's in the back stack, so going back is instant. */
-class PlaylistViewModel(api: xyz.jeng.jengtube.account.YoutubeDataApi, playlistId: String) : androidx.lifecycle.ViewModel() {
+/** [publicSource] set: a public playlist (from search), read without signing in. */
+class PlaylistViewModel(
+    api: xyz.jeng.jengtube.account.YoutubeDataApi,
+    playlistId: String,
+    publicSource: xyz.jeng.jengtube.data.YoutubeRepository? = null,
+) : androidx.lifecycle.ViewModel() {
     var videos by mutableStateOf<List<VideoItem>?>(null)
         private set
     var error by mutableStateOf<String?>(null)
@@ -73,7 +80,13 @@ class PlaylistViewModel(api: xyz.jeng.jengtube.account.YoutubeDataApi, playlistI
 
     init {
         viewModelScope.launch {
-            runCatching { if (playlistId == LIKED) api.likedVideos() else api.playlistVideos(playlistId) }
+            runCatching {
+                when {
+                    publicSource != null -> publicSource.playlist(playlistId)
+                    playlistId == LIKED -> api.likedVideos()
+                    else -> api.playlistVideos(playlistId)
+                }
+            }
                 .onSuccess { videos = it }
                 .onFailure { error = it.message ?: it.javaClass.simpleName }
         }

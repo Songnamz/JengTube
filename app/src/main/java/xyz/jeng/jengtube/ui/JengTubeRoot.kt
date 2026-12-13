@@ -228,10 +228,11 @@ private fun MainUi(
                     )
                 }
                 composable(
-                    "playlist/{id}?title={title}",
+                    "playlist/{id}?title={title}&public={public}",
                     arguments = listOf(
                         navArgument("id") { type = NavType.StringType },
                         navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("public") { type = NavType.BoolType; defaultValue = false },
                     ),
                 ) { entry ->
                     PlaylistScreen(
@@ -239,6 +240,7 @@ private fun MainUi(
                         title = entry.arguments?.getString("title").orEmpty(),
                         onBack = { nav.popBackStack() },
                         onPlay = play,
+                        public = entry.arguments?.getBoolean("public") ?: false,
                     )
                 }
                 composable(
@@ -280,7 +282,16 @@ private fun MainUi(
                         },
                     )
                 }
-                composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onPlay = play) }
+                composable("search") {
+                    SearchScreen(
+                        onBack = { nav.popBackStack() },
+                        onPlay = play,
+                        onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
+                        onOpenPlaylist = { id, title ->
+                            nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title) + "&public=true")
+                        },
+                    )
+                }
                 composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onErrorLog = { nav.navigate("errors") }) }
                 composable("errors") { ErrorLogScreen(onBack = { nav.popBackStack() }) }
             }

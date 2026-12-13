@@ -63,6 +63,15 @@ import org.schabi.newpipe.extractor.Page
 import xyz.jeng.jengtube.AppContainer
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.SearchFilters
+import xyz.jeng.jengtube.data.SearchResult
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.Mic
 import xyz.jeng.jengtube.data.db.SearchHistoryEntry
 import xyz.jeng.jengtube.ui.components.LoadingBox
 import xyz.jeng.jengtube.ui.components.MessageBox
@@ -78,7 +87,9 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         private set
     var suggestions by mutableStateOf<List<String>>(emptyList())
         private set
-    var results by mutableStateOf<List<VideoItem>>(emptyList())
+    var results by mutableStateOf<List<SearchResult>>(emptyList())
+        private set
+    var filters by mutableStateOf(SearchFilters())
         private set
     var loading by mutableStateOf(false)
         private set
@@ -129,12 +140,12 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         searchJob = viewModelScope.launch {
             container.searchHistory.add(SearchHistoryEntry(q, System.currentTimeMillis()))
             try {
-                val page = repo.search(q)
-                results = page.items
+                val page = repo.search(q, filters)
+                results = page.results
                 nextPage = page.nextPage
                 corrected = page.correctedQuery
                 // Shorts filtering can empty the first page; fetch more right away.
-                if (results.size < 6) loadMore()
+                if (results.size < 6) loadMoreNow()
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -144,31 +155,65 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun loadMore() {
+        if (loadingMore || nextPage == null) return
+        viewModelScope.launch { loadMoreNow() }
+    }
+
+    private suspend fun loadMoreNow() {
         val q = submitted ?: return
         val page = nextPage ?: return
         if (loadingMore) return
         loadingMore = true
-        viewModelScope.launch {
-            try {
-                val more = repo.searchMore(q, page)
-                val known = results.map { it.id }.toSet()
-                results = results + more.items.filterNot { it.id in known }
-                nextPage = more.nextPage
-            } catch (_: Exception) {
-                nextPage = null
-            } finally {
-                loadingMore = false
-            }
+        try {
+            val more = repo.searchMore(q, filters, page)
+            val known = results.map { it.key }.toSet()
+            results = results + more.results.filterNot { it.key in known }
+            nextPage = more.nextPage
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            nextPage = null
+        } finally {
+            loadingMore = false
         }
+    }
+
+    /** New filters: search again right away if there is a search on screen. */
+    fun applyFilters(value: SearchFilters) {
+        if (value == filters) return
+        filters = value
+        if (submitted != null) submit(submitted!!)
     }
 
     fun deleteHistory(q: String) = viewModelScope.launch { container.searchHistory.delete(q) }
 }
 
 @Composable
-fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
-    val container = LocalContext.current.appContainer
+fun SearchScreen(
+    onBack: () -> Unit,
+    onPlay: (VideoItem) -> Unit,
+    onOpenChannel: (String) -> Unit = {},
+    onOpenPlaylist: (id: String, title: String) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val container = context.appContainer
     val vm = viewModel { SearchViewModel(container) }
+    var filterSheet by remember { mutableStateOf(false) }
+    if (filterSheet) SearchFilterSheet(vm.filters, onApply = vm::applyFilters) { filterSheet = false }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrBlank()) vm.submit(text)
+    }
+    val startVoice = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search YouTube")
+        try {
+            voice.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "Voice search isn't available on this phone", Toast.LENGTH_SHORT).show()
+        }
+    }
     val history by vm.history.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -212,6 +257,9 @@ fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                                         Icon(Icons.Outlined.Close, contentDescription = "Clear", modifier = Modifier.size(20.dp))
                                     }
                                 }
+                                IconButton(onClick = startVoice, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Outlined.Mic, contentDescription = "Search with your voice", modifier = Modifier.size(20.dp))
+                                }
                             }
                         },
                     )
@@ -236,11 +284,16 @@ fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
                     }
                 }
             } else {
-                when {
-                    vm.loading -> LoadingBox()
-                    vm.error != null -> MessageBox("Search failed", vm.error, "Retry", { vm.submit() })
-                    vm.results.isEmpty() -> MessageBox("No results", "Try different words.")
-                    else -> ResultsList(vm, onPlay)
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    FilterChips(vm.filters, onChange = vm::applyFilters, onMore = { filterSheet = true })
+                    Box(Modifier.fillMaxSize()) {
+                        when {
+                            vm.loading -> LoadingBox()
+                            vm.error != null -> MessageBox("Search failed", vm.error, "Retry", { vm.submit() })
+                            vm.results.isEmpty() -> MessageBox("No results", "Try different words or filters.")
+                            else -> ResultsList(vm, onPlay, onOpenChannel, onOpenPlaylist)
+                        }
+                    }
                 }
             }
         }
@@ -248,7 +301,12 @@ fun SearchScreen(onBack: () -> Unit, onPlay: (VideoItem) -> Unit) {
 }
 
 @Composable
-private fun ResultsList(vm: SearchViewModel, onPlay: (VideoItem) -> Unit) {
+private fun ResultsList(
+    vm: SearchViewModel,
+    onPlay: (VideoItem) -> Unit,
+    onOpenChannel: (String) -> Unit,
+    onOpenPlaylist: (id: String, title: String) -> Unit,
+) {
     val listState = rememberLazyListState()
     val nearEnd by remember {
         derivedStateOf {
@@ -268,7 +326,13 @@ private fun ResultsList(vm: SearchViewModel, onPlay: (VideoItem) -> Unit) {
                 )
             }
         }
-        items(vm.results, key = { it.id }) { item -> VideoCard(item) { onPlay(item) } }
+        items(vm.results, key = { it.key }) { result ->
+            when (result) {
+                is SearchResult.Video -> VideoCard(result.item) { onPlay(result.item) }
+                is SearchResult.Channel -> ChannelResultRow(result) { onOpenChannel(result.url) }
+                is SearchResult.Playlist -> PlaylistResultRow(result) { onOpenPlaylist(result.id, result.title) }
+            }
+        }
         if (vm.loadingMore) {
             item { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
         }
