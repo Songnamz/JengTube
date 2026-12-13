@@ -159,14 +159,27 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         while (recentlyShown.size > 400) recentlyShown.remove(recentlyShown.first())
     }
 
-    /** Mixes come without channel pictures: look them up, then show them in place. */
+    /**
+     * Mixes come without channel pictures, view counts and upload times: look them up, then show
+     * them in place (pictures first, as they're usually quicker).
+     */
     private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, persist: Boolean, savedNote: String? = null) {
-        if (list.none { it.channelAvatarUrl == null }) return
+        val needsAvatars = list.any { it.channelAvatarUrl == null }
+        val needsStats = list.any { !it.isLive && (it.viewCount < 0 || it.uploadedText.isNullOrBlank()) }
+        if (!needsAvatars && !needsStats) return
         viewModelScope.launch {
-            val filled = runCatching { container.avatars.fill(list) }.getOrNull() ?: return@launch
-            if (selected == category && items === list) items = filled
-            val cached = cache[category.kioskId]
-            if (cached != null && cached.first === list) cache[category.kioskId] = filled to cached.second
+            var current = list
+            suspend fun step(fill: suspend (List<VideoItem>) -> List<VideoItem>) {
+                val filled = runCatching { fill(current) }.getOrNull() ?: return
+                if (selected == category && items === current) items = filled
+                val cached = cache[category.kioskId]
+                if (cached != null && cached.first === current) cache[category.kioskId] = filled to cached.second
+                current = filled
+            }
+            if (needsAvatars) step { container.avatars.fill(it) }
+            if (needsStats) step { container.videoStats.fill(it) }
+            if (current === list) return@launch
+            val filled = current
             // Only the freshly fetched feed is saved (the old saved one must not overwrite it).
             if (persist) container.homeCache.write(category.kioskId, filled, savedNote)
         }

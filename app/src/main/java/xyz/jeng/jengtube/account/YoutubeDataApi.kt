@@ -47,6 +47,20 @@ class YoutubeDataApi(private val account: GoogleAccount) {
         return Profile(item.optString("id"), snippet.optString("title"), snippet.thumbnail())
     }
 
+    /** View count and publish time (ISO) for up to 50 videos per request (1 quota unit each). */
+    suspend fun videoStats(ids: List<String>): Map<String, Pair<Long, String?>> {
+        val out = mutableMapOf<String, Pair<Long, String?>>()
+        ids.distinct().chunked(50).forEach { chunk ->
+            val json = get("videos", "part" to "snippet,statistics", "id" to chunk.joinToString(","), "maxResults" to "50")
+            json.optJSONArray("items").forEachObject { item ->
+                val views = item.optJSONObject("statistics")?.optString("viewCount")?.toLongOrNull() ?: -1L
+                val published = item.optJSONObject("snippet")?.optString("publishedAt")?.takeIf { it.isNotEmpty() }
+                out[item.optString("id")] = views to published
+            }
+        }
+        return out
+    }
+
     /** Profile pictures for up to 50 channel ids per request (1 quota unit each). */
     suspend fun channelAvatars(ids: List<String>): Map<String, String> {
         val out = mutableMapOf<String, String>()

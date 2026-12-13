@@ -18,6 +18,7 @@ class AppContainer(context: Context) {
     val uploadNotifications = database.uploadNotificationDao()
     val account = xyz.jeng.jengtube.account.GoogleAccount(context.applicationContext, settings)
     val avatars = xyz.jeng.jengtube.data.AvatarResolver(youtube, account)
+    val videoStats = xyz.jeng.jengtube.data.VideoStatsResolver(account)
     val updater = xyz.jeng.jengtube.update.Updater(context.applicationContext)
     val downloads = xyz.jeng.jengtube.download.Downloads(context.applicationContext, youtube, database.downloadDao(), errorLog)
     val sponsorBlock by lazy { xyz.jeng.jengtube.sponsor.SponsorBlock(xyz.jeng.jengtube.extractor.DownloaderImpl.getInstance().client) }
