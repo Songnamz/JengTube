@@ -111,6 +111,9 @@ data class PlaybackUiState(
     val thumbnailUrl get() = details?.thumbnailUrl ?: preview?.thumbnailUrl
 }
 
+/** Playback meant to run but not running this long counts as a stall worth reporting. */
+private const val STALL_SECONDS = 6
+
 /**
  * Owns the app-wide players and everything about the current video. Lives as long as the
  * process, so playback survives the activity going away (background play / PiP).
@@ -131,6 +134,10 @@ class PlaybackController(
 ) {
     // Declared first: the call watcher started in init may use them right away.
     private val callLog = mutableListOf<String>()
+    /** Seconds in a row that playback was meant to run but didn't. */
+    private var stalledSeconds = 0
+    /** Playback really stopped since the last diagnostics were saved: only then are they worth a report. */
+    private var playbackProblem = false
     private val diagTime = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -248,7 +255,19 @@ class PlaybackController(
                 val nowInCall = audioManager.mode == android.media.AudioManager.MODE_IN_CALL ||
                     audioManager.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
                 if (++snapshotCounter % 5 == 0 && (inCall || activePlayer.playWhenReady)) {
-                    diag("app: mode=${audioManager.mode} web=${_state.value.isWeb} playWhenReady=${activePlayer.playWhenReady} isPlaying=${activePlayer.isPlaying}")
+                    diag("app: mode=${audioManager.mode} web=${_state.value.isWeb} playWhenReady=${activePlayer.playWhenReady} isPlaying=${activePlayer.isPlaying} state=${activePlayer.playbackState}")
+                }
+                val p = activePlayer
+                val s = _state.value
+                if (s.hasVideo && !s.loading && s.error == null && p.playWhenReady && !p.isPlaying &&
+                    p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
+                ) {
+                    if (++stalledSeconds == STALL_SECONDS) {
+                        playbackProblem = true
+                        diag("stalled: meant to play but not playing for $STALL_SECONDS s (web=${s.isWeb}, state=${p.playbackState})")
+                    }
+                } else {
+                    stalledSeconds = 0
                 }
                 if (nowInCall != inCall) {
                     inCall = nowInCall
@@ -307,8 +326,14 @@ class PlaybackController(
         while (callLog.size > 300) callLog.removeAt(0)
     }
 
+    /**
+     * Saves the rolling log to the Error log (and so to error reports), but only when playback really
+     * stalled since the last save. A normal minimize/PiP/call just keeps rolling: those logs used to be
+     * saved every time and showed up as errors even though everything played fine.
+     */
     fun saveDiagnostics(stage: String, message: String) {
-        if (callLog.isEmpty()) return
+        if (callLog.isEmpty() || !playbackProblem) return
+        playbackProblem = false
         val text = callLog.joinToString("\n")
         callLog.clear()
         scope.launch {
@@ -331,7 +356,7 @@ class PlaybackController(
             web.holdPlaying(8_000)
             // Record what the page does after minimizing (for the error log).
             if (reason == "minimized") scope.launch {
-                delay(15_000)
+                delay(15_000 + STALL_SECONDS * 1_000L)
                 if (_state.value.isWeb) saveDiagnostics("minimize-diagnostics", "What the web player did after minimizing")
             }
         }
