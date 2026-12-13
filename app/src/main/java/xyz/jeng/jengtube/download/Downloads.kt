@@ -210,7 +210,14 @@ class Downloads(
             try {
                 dao.status(downloadId, DownloadEntry.DOWNLOADING)
                 notifyProgress(entry.title, 0f)
-                val file = download(entry)
+                val file = try {
+                    download(entry)
+                } catch (e: ForbiddenException) {
+                    // The links went stale or were refused: start over once with fresh ones
+                    // (a fresh link can be another format, so the partial files can't be continued).
+                    filesOf(entry).forEach { it.delete() }
+                    download(entry)
+                }
                 val size = file.length()
                 val saved = if (entry.audioOnly) publishAudio(file, entry) ?: file.absolutePath else file.absolutePath
                 dao.finish(downloadId, saved, size)
@@ -325,14 +332,23 @@ class Downloads(
                 val builder = okhttp3.Request.Builder()
                     .url("$url&rn=${request++}&range=$position-$end")
                     .post(POST_BODY.toRequestBody())
-                    .header("User-Agent", DownloaderImpl.USER_AGENT)
+                    // Same headers as the player (YoutubeHttpDataSource): YouTube refuses (403) links
+                    // made for its visionOS client unless the request says it is that client.
+                    .header(
+                        "User-Agent",
+                        if (YoutubeParsingHelper.isVisionOsStreamingUrl(url)) YoutubeParsingHelper.getVisionOsUserAgent(null)
+                        else DownloaderImpl.USER_AGENT,
+                    )
                     .header("Accept-Encoding", "identity")
+                    .header("TE", "trailers")
                 if (YoutubeParsingHelper.isWebStreamingUrl(url)) {
                     builder.header("Origin", "https://www.youtube.com").header("Referer", "https://www.youtube.com/")
+                        .header("Sec-Fetch-Dest", "empty").header("Sec-Fetch-Mode", "cors").header("Sec-Fetch-Site", "cross-site")
                 }
                 val read = client.newCall(builder.build()).execute().use { response ->
                     if (response.code == 416) return@use 0L
-                    if (!response.isSuccessful) throw IllegalStateException("Download failed: HTTP ${response.code}")
+                    if (response.code == 403) throw ForbiddenException()
+                if (!response.isSuccessful) throw IllegalStateException("Download failed: HTTP ${response.code}")
                     var count = 0L
                     response.body.byteStream().use { input ->
                         val buffer = ByteArray(64 * 1024)
@@ -454,3 +470,6 @@ class Downloads(
         }
     }
 }
+
+/** YouTube answered 403 Forbidden for a stream link. */
+private class ForbiddenException : IllegalStateException("Download failed: HTTP 403")
