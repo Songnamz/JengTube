@@ -48,6 +48,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -73,6 +79,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.ui.theme.JengRed
 import xyz.jeng.jengtube.player.PlaybackController
 import xyz.jeng.jengtube.player.PlaybackUiState
 import xyz.jeng.jengtube.ui.components.Avatar
@@ -396,6 +403,53 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
             item { CommentsPreview(comments) { commentsSheet = true } }
         }
 
+        if (state.queue.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.QueueMusic, null, Modifier.size(20.dp), tint = JengRed)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        tr("Queue") + " · " + state.queue.size,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = controller::clearQueue) { Text(tr("Clear")) }
+                }
+            }
+            items(state.queue, key = { "q-" + it.id }) { item ->
+                val index = state.queue.indexOf(item)
+                VideoRow(
+                    title = item.title,
+                    channel = item.channelName,
+                    meta = Format.views(item.viewCount),
+                    thumbnailUrl = item.thumbnailUrl,
+                    durationSeconds = item.durationSeconds,
+                    isLive = item.isLive,
+                    onClick = { controller.play(item.url, item) },
+                    trailing = {
+                        Column {
+                            IconButton(
+                                onClick = { controller.moveInQueue(item, -1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(32.dp),
+                            ) { Icon(Icons.Filled.KeyboardArrowUp, tr("Move up")) }
+                            IconButton(
+                                onClick = { controller.moveInQueue(item, 1) },
+                                enabled = index < state.queue.lastIndex,
+                                modifier = Modifier.size(32.dp),
+                            ) { Icon(Icons.Filled.KeyboardArrowDown, tr("Move down")) }
+                        }
+                        IconButton(onClick = { controller.removeFromQueue(item) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Close, tr("Remove"), Modifier.size(18.dp))
+                        }
+                    },
+                )
+            }
+        }
+
         if (details.related.isNotEmpty()) {
             item {
                 Row(
@@ -412,8 +466,9 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     Switch(checked = state.autoplay, onCheckedChange = controller::setAutoplay)
                 }
             }
-            val upNext = state.upNext
-            val ordered = listOfNotNull(upNext) + details.related.filter { it.id != upNext?.id }
+            val queued = state.queue.map { it.id }.toSet()
+            val upNext = state.upNext?.takeIf { it.id !in queued }
+            val ordered = listOfNotNull(upNext) + details.related.filter { it.id != upNext?.id && it.id !in queued }
             items(ordered, key = { "rel-" + it.id }) { item ->
                 VideoRow(item) { controller.play(item.url, item) }
             }

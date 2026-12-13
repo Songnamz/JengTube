@@ -3,7 +3,13 @@ package xyz.jeng.jengtube.ui.components
 import xyz.jeng.jengtube.i18n.tr
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,12 +119,14 @@ fun Avatar(url: String?, size: Int = 36, name: String? = null) {
 }
 
 /** Big card used in feeds: full-width thumbnail, avatar, title and meta line. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoCard(item: VideoItem, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = { menu = true })
             .padding(bottom = 16.dp)
     ) {
         Thumbnail(item.thumbnailUrl, item.durationSeconds, item.isLive, Modifier.fillMaxWidth(), corner = 0)
@@ -142,11 +150,13 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            VideoMenuButton(item, menu) { menu = it }
         }
     }
 }
 
 /** Compact row card used for related videos and history. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoRow(
     title: String,
@@ -157,12 +167,13 @@ fun VideoRow(
     isLive: Boolean,
     onClick: () -> Unit,
     progress: Float? = null,
+    onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -183,12 +194,17 @@ fun VideoRow(
 }
 
 @Composable
-fun VideoRow(item: VideoItem, onClick: () -> Unit) = VideoRow(
-    title = item.title,
-    channel = item.channelName,
-    meta = Format.metaLine(Format.views(item.viewCount), Format.uploaded(item.uploadedText)),
-    thumbnailUrl = item.thumbnailUrl,
-    durationSeconds = item.durationSeconds,
-    isLive = item.isLive,
-    onClick = onClick,
-)
+fun VideoRow(item: VideoItem, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    VideoRow(
+        title = item.title,
+        channel = item.channelName,
+        meta = Format.metaLine(Format.views(item.viewCount), Format.uploaded(item.uploadedText)),
+        thumbnailUrl = item.thumbnailUrl,
+        durationSeconds = item.durationSeconds,
+        isLive = item.isLive,
+        onClick = onClick,
+        onLongClick = { menu = true },
+        trailing = { VideoMenuButton(item, menu) { menu = it } },
+    )
+}

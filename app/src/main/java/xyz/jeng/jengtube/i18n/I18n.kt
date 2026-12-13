@@ -382,4 +382,12 @@ private val TH: Map<String, String> = mapOf(
     "GitHub is limiting requests from this network right now. Try again in a while." to
         "GitHub กำลังจำกัดคำขอจากเครือข่ายนี้ ลองอีกครั้งในภายหลัง",
     "No release found on GitHub." to "ไม่พบเวอร์ชันบน GitHub",
+    "More" to "เพิ่มเติม",
+    "Play next" to "เล่นถัดไป",
+    "Plays next" to "จะเล่นเป็นรายการถัดไป",
+    "Add to queue" to "เพิ่มลงในคิว",
+    "Added to queue" to "เพิ่มลงในคิวแล้ว",
+    "Queue" to "คิว",
+    "Move up" to "เลื่อนขึ้น",
+    "Move down" to "เลื่อนลง",
 )

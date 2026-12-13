@@ -85,6 +85,8 @@ data class PlaybackUiState(
     val speed: Float = 1f,
     /** What plays next (autoplay, "next" button). */
     val upNext: VideoItem? = null,
+    /** Videos the user chose with "Play next" / "Add to queue"; they play before the related ones. */
+    val queue: List<VideoItem> = emptyList(),
     val autoplay: Boolean = true,
     /** Repeat the current video (off again for the next video). */
     val loop: Boolean = false,
@@ -364,6 +366,8 @@ class PlaybackController(
             speed = current.speed,
             autoplay = autoplay,
             hasPrevious = backStack.isNotEmpty(),
+            queue = current.queue.filter { it.id != videoId },
+            upNext = current.queue.firstOrNull { it.id != videoId },
         )
         skippedSegments.clear()
         noticeJob?.cancel()
@@ -698,11 +702,53 @@ class PlaybackController(
         )
     }
 
-    /** First related video that wasn't played recently. */
+    /** The first queued video, else the first related video that wasn't played recently. */
     private fun updateUpNext() {
-        val related = _state.value.details?.related.orEmpty()
-        val next = related.firstOrNull { it.id !in recentIds && !it.isLive } ?: related.firstOrNull { !it.isLive }
-        _state.update { it.copy(upNext = next) }
+        _state.update { s ->
+            val related = s.details?.related.orEmpty()
+            val next = s.queue.firstOrNull()
+                ?: related.firstOrNull { it.id !in recentIds && !it.isLive }
+                ?: related.firstOrNull { !it.isLive }
+            s.copy(upNext = next)
+        }
+    }
+
+    /** Puts [item] at the front of the queue. Starts it right away if nothing is playing. */
+    fun queueNext(item: VideoItem) {
+        if (_state.value.videoId == null) { play(item.url, item); return }
+        if (item.id == _state.value.videoId) return
+        _state.update { s -> s.copy(queue = listOf(item) + s.queue.filter { it.id != item.id }) }
+        updateUpNext()
+    }
+
+    /** Adds [item] to the end of the queue. Starts it right away if nothing is playing. */
+    fun addToQueue(item: VideoItem) {
+        if (_state.value.videoId == null) { play(item.url, item); return }
+        if (item.id == _state.value.videoId) return
+        _state.update { s -> s.copy(queue = s.queue.filter { it.id != item.id } + item) }
+        updateUpNext()
+    }
+
+    fun removeFromQueue(item: VideoItem) {
+        _state.update { s -> s.copy(queue = s.queue.filter { it.id != item.id }) }
+        updateUpNext()
+    }
+
+    fun moveInQueue(item: VideoItem, delta: Int) {
+        _state.update { s ->
+            val list = s.queue.toMutableList()
+            val from = list.indexOfFirst { it.id == item.id }
+            val to = from + delta
+            if (from < 0 || to !in list.indices) return@update s
+            list.add(to, list.removeAt(from))
+            s.copy(queue = list)
+        }
+        updateUpNext()
+    }
+
+    fun clearQueue() {
+        _state.update { it.copy(queue = emptyList()) }
+        updateUpNext()
     }
 
     fun setAutoplay(enabled: Boolean) {
@@ -716,7 +762,7 @@ class PlaybackController(
             activePlayer.play()
             return
         }
-        if (!autoplay) return
+        if (!autoplay && _state.value.queue.isEmpty()) return // the queue plays even with autoplay off
         val endedId = _state.value.videoId
         scope.launch {
             delay(1_500) // a short pause between videos
@@ -730,7 +776,7 @@ class PlaybackController(
         if (!s.isWeb) return
         when {
             s.loop && s.videoId != null -> web.load(s.videoId, 0, currentMetadata()) // back to the same video
-            autoplay -> playNext()
+            autoplay || s.queue.isNotEmpty() -> playNext()
             else -> web.player.pause()
         }
     }
