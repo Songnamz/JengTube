@@ -372,9 +372,9 @@ class PlaybackController(
         startService()
 
         loadJob = scope.launch {
-            val file = videoId?.let { downloads.fileFor(it) }
-            if (file != null) {
-                loadOffline(file, videoId!!, url)
+            val local = videoId?.let { downloads.localUri(it) }
+            if (local != null) {
+                loadOffline(local, videoId!!, url)
             } else if (videoId != null && fallbacks.contains(videoId)) {
                 startWeb(reason = null)
             } else {
@@ -384,7 +384,7 @@ class PlaybackController(
     }
 
     /** A downloaded video: plays from the phone; details (comments, Up next) load if online. */
-    private suspend fun loadOffline(file: java.io.File, videoId: String, url: String) {
+    private suspend fun loadOffline(file: Uri, videoId: String, url: String) {
         val entry = downloads.entry(videoId)
         val minimal = VideoDetails(
             title = entry?.title ?: _state.value.title,
@@ -404,7 +404,7 @@ class PlaybackController(
         _state.update { it.copy(details = minimal, offline = true) }
         val resumeAt = resumePositionMs(videoId, minimal.durationSeconds, false)
         val item = androidx.media3.common.MediaItem.Builder()
-            .setUri(Uri.fromFile(file))
+            .setUri(file)
             .setMediaId(videoId)
             .setMediaMetadata(currentMetadata())
             .build()

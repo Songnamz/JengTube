@@ -65,6 +65,9 @@ fun DownloadsScreen(onBack: () -> Unit, onPlay: (DownloadEntry) -> Unit) {
                         title = entry.title,
                         channel = entry.channelName,
                         meta = when {
+                            entry.isDone && entry.filePath?.startsWith("content://") == true ->
+                                listOf(qualityText(entry), sizeText(entry.bytesTotal)).filter { it.isNotEmpty() }.joinToString(" · ") +
+                                    "\nSaved in Music/JengTube"
                             entry.isDone -> listOf(qualityText(entry), sizeText(entry.bytesTotal)).filter { it.isNotEmpty() }.joinToString(" · ")
                             entry.status == DownloadEntry.QUEUED -> "Waiting…"
                             entry.isActive -> "Downloading · ${(entry.progress * 100).toInt()}%"

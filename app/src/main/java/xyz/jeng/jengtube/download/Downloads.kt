@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -87,13 +88,29 @@ class Downloads(
             if (left.isNotEmpty()) startService()
             left.forEach { queue.send(it.videoId) }
         }
+        // Audio saved by the first version sits in the app's storage: move it to Music.
+        scope.launch {
+            dao.all().first().filter { it.isDone && it.audioOnly && it.filePath?.startsWith("content://") == false }.forEach { e ->
+                val file = File(e.filePath!!)
+                if (file.exists()) publishAudio(file, e)?.let { dao.finish(e.videoId, it, e.bytesTotal) }
+            }
+        }
     }
 
-    /** Local file of a finished download, if it is still there. */
-    suspend fun fileFor(videoId: String): File? {
+    /** Where a finished download is (a file, or a content:// link for audio in Music), if it is still there. */
+    suspend fun localUri(videoId: String): android.net.Uri? {
         val entry = dao.get(videoId) ?: return null
         if (!entry.isDone) return null
-        return entry.filePath?.let(::File)?.takeIf { it.exists() }
+        val path = entry.filePath ?: return null
+        return if (path.startsWith("content://")) {
+            val uri = android.net.Uri.parse(path)
+            val exists = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+            }
+            uri.takeIf { exists }
+        } else {
+            File(path).takeIf { it.exists() }?.let { android.net.Uri.fromFile(it) }
+        }
     }
 
     suspend fun entry(videoId: String) = dao.get(videoId)
@@ -123,7 +140,7 @@ class Downloads(
             if (old?.isActive == true && old.quality == quality) return@launch
             if (old != null) {
                 cancelRunning(videoId)
-                removeFiles(videoId)
+                removeFiles(videoId, old)
             }
             dao.upsert(
                 DownloadEntry(
@@ -151,7 +168,7 @@ class Downloads(
     fun delete(videoId: String) {
         scope.launch {
             cancelRunning(videoId)
-            removeFiles(videoId)
+            removeFiles(videoId, dao.get(videoId))
             dao.delete(videoId)
         }
     }
@@ -160,8 +177,12 @@ class Downloads(
         current?.takeIf { it.first == videoId }?.second?.cancel()
     }
 
-    private fun removeFiles(videoId: String) {
+    private fun removeFiles(videoId: String, entry: DownloadEntry?) {
         dir.listFiles()?.filter { it.name.startsWith("$videoId.") }?.forEach { it.delete() }
+        val path = entry?.filePath
+        if (path != null && path.startsWith("content://")) {
+            runCatching { context.contentResolver.delete(android.net.Uri.parse(path), null, null) }
+        }
     }
 
     private suspend fun runOne(videoId: String) {
@@ -173,7 +194,9 @@ class Downloads(
                 dao.status(videoId, DownloadEntry.DOWNLOADING)
                 notifyProgress(entry.title, 0f)
                 val file = download(entry)
-                dao.finish(videoId, file.absolutePath, file.length())
+                val size = file.length()
+                val saved = if (entry.audioOnly) publishAudio(file, entry) ?: file.absolutePath else file.absolutePath
+                dao.finish(videoId, saved, size)
                 notifyDone(entry.title)
             } catch (e: CancellationException) {
                 throw e
@@ -236,6 +259,35 @@ class Downloads(
         audioPart.delete()
         merging.renameTo(out)
         return out
+    }
+
+    /**
+     * Audio goes to the phone's Music/JengTube folder, so music players and file managers see it
+     * (Android 10+; older phones keep it in the app's storage). Returns the content:// link.
+     */
+    private fun publishAudio(file: File, entry: DownloadEntry): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val resolver = context.contentResolver
+        val name = entry.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(120).ifEmpty { entry.videoId }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, "$name.m4a")
+            put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
+            put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/JengTube")
+            put(android.provider.MediaStore.Audio.Media.TITLE, entry.title)
+            put(android.provider.MediaStore.Audio.Media.ARTIST, entry.channelName)
+            put(android.provider.MediaStore.Audio.Media.ALBUM, "JengTube")
+            put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return try {
+            resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            file.delete()
+            uri.toString()
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
     }
 
     /**

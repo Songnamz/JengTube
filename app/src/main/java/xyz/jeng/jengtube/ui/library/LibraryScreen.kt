@@ -186,24 +186,6 @@ fun LibraryScreen(
                 }
             }
 
-            // --- Downloads ---
-            item {
-                val downloadsFlow = remember { container.downloads.all }
-                val saved by downloadsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-                val active = saved.count { it.isActive }
-                LibraryRow(
-                    Icons.Outlined.Download,
-                    "Downloads",
-                    when {
-                        active > 0 -> "$active downloading"
-                        saved.isEmpty() -> "Watch videos without internet"
-                        else -> "${saved.count { it.isDone }} saved on this phone"
-                    },
-                    modifier = Modifier.padding(top = 8.dp),
-                    onClick = onShowDownloads,
-                )
-            }
-
             // --- Playlists: same sideways row as History ---
             if (signedIn) {
                 item {
@@ -241,6 +223,24 @@ fun LibraryScreen(
                         modifier = Modifier.padding(top = 16.dp),
                     ) { container.account.signIn() }
                 }
+            }
+
+            // --- Downloads ---
+            item {
+                val downloadsFlow = remember { container.downloads.all }
+                val saved by downloadsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                val active = saved.count { it.isActive }
+                LibraryRow(
+                    Icons.Outlined.Download,
+                    "Downloads",
+                    when {
+                        active > 0 -> "$active downloading"
+                        saved.isEmpty() -> "Watch videos without internet"
+                        else -> "${saved.count { it.isDone }} saved on this phone"
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
+                    onClick = onShowDownloads,
+                )
             }
         }
     }

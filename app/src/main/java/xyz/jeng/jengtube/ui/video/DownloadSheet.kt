@@ -47,6 +47,10 @@ fun sizeText(bytes: Long): String = when {
 
 fun qualityText(entry: DownloadEntry) = if (entry.audioOnly) "Audio only" else entry.quality
 
+/** Where the file is, in words. */
+fun placeText(entry: DownloadEntry) =
+    if (entry.filePath?.startsWith("content://") == true) "Music/JengTube on your phone" else "In JengTube (You → Downloads)"
+
 /** Pick a quality to save the current video, or see / delete the saved copy. */
 @Composable
 fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDismiss: () -> Unit) {
@@ -65,7 +69,9 @@ fun DownloadSheet(controller: PlaybackController, state: PlaybackUiState, onDism
                 when {
                     e.isDone -> ListItem(
                         headlineContent = { Text("Saved on this phone") },
-                        supportingContent = { Text(listOf(qualityText(e), sizeText(e.bytesTotal)).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                        supportingContent = {
+                            Text(listOf(qualityText(e), sizeText(e.bytesTotal), placeText(e)).filter { it.isNotEmpty() }.joinToString(" · "))
+                        },
                         leadingContent = { Icon(Icons.Outlined.DownloadDone, null) },
                         colors = itemColors,
                     )
