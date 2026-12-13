@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

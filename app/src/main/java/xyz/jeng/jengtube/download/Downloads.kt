@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.download
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent

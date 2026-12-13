@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.ui.account
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column

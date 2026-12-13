@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height

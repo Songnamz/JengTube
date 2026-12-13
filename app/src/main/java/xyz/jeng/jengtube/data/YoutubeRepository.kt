@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.data
 
+import xyz.jeng.jengtube.i18n.tr
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Page

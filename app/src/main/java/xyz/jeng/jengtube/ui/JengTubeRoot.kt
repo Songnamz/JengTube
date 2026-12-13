@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.ui
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth

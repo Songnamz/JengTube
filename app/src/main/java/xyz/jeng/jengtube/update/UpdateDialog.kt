@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.update
 
+import xyz.jeng.jengtube.i18n.tr
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn

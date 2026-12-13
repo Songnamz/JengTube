@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.account
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.content.Context

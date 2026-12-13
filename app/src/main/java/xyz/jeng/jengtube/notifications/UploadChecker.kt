@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.notifications
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager

@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.update
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent

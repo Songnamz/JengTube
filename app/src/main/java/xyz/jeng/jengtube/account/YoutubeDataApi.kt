@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.account
 
+import xyz.jeng.jengtube.i18n.tr
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

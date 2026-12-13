@@ -1,5 +1,7 @@
 package xyz.jeng.jengtube.ui.video
 
+import xyz.jeng.jengtube.i18n.tr
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
