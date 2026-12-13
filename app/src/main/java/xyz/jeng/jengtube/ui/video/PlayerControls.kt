@@ -236,7 +236,6 @@ fun PlayerBox(
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ControlsLayer(
     controller: PlaybackController,
@@ -346,6 +345,7 @@ private fun ControlsLayer(
                     activeTrackColor = JengRed,
                     inactiveTrackColor = Color.White.copy(alpha = 0.3f),
                 )
+                Box(Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp)) {
                 Slider(
                     value = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f),
                     onValueChange = { dragging = it; onInteract() },
@@ -354,14 +354,16 @@ private fun ControlsLayer(
                         dragging = null
                     },
                     colors = sliderColors,
-                    track = { sliderState ->
-                        Box(contentAlignment = Alignment.Center) {
-                            SliderDefaults.Track(sliderState = sliderState, colors = sliderColors)
-                            SeekMarks(state.segments, state.details?.chapters.orEmpty(), progress.duration)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                // Marks over the track (the thumb is 4 dp wide, so the track starts 2 dp in).
+                SeekMarks(
+                    state.segments,
+                    state.details?.chapters.orEmpty(),
+                    progress.duration,
+                    Modifier.align(Alignment.Center).padding(horizontal = 2.dp),
+                )
+                }
             }
         }
     }
