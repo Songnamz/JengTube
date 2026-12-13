@@ -78,8 +78,9 @@ class VideoStatsResolver(private val account: GoogleAccount) {
             .mapNotNull { (it as? JsonObject)?.getObject("videoPrimaryInfoRenderer") }
             .firstOrNull { it.isNotEmpty() } ?: return@withContext null
         val viewRenderer = primary.getObject("viewCount").getObject("videoViewCountRenderer")
-        val views = viewRenderer.getString("originalViewCount")?.toLongOrNull()
-            ?: textOf(viewRenderer.getObject("viewCount"))?.filter { it.isDigit() }?.toLongOrNull()
+        // "1,846,426,514 views"; originalViewCount is often "0", so it's only a fallback.
+        val views = textOf(viewRenderer.getObject("viewCount"))?.filter { it.isDigit() }?.toLongOrNull()
+            ?: viewRenderer.getString("originalViewCount")?.toLongOrNull()?.takeIf { it > 0 }
             ?: -1L
         val uploaded = textOf(primary.getObject("relativeDateText")) ?: textOf(primary.getObject("dateText"))
         if (views < 0 && uploaded == null) null else Stats(views, uploaded)
