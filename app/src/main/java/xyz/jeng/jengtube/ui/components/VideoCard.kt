@@ -132,7 +132,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    Format.metaLine(item.channelName, Format.views(item.viewCount), item.uploadedText),
+                    Format.metaLine(item.channelName, Format.views(item.viewCount), Format.uploaded(item.uploadedText)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -184,7 +184,7 @@ fun VideoRow(
 fun VideoRow(item: VideoItem, onClick: () -> Unit) = VideoRow(
     title = item.title,
     channel = item.channelName,
-    meta = Format.metaLine(Format.views(item.viewCount), item.uploadedText),
+    meta = Format.metaLine(Format.views(item.viewCount), Format.uploaded(item.uploadedText)),
     thumbnailUrl = item.thumbnailUrl,
     durationSeconds = item.durationSeconds,
     isLive = item.isLive,

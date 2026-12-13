@@ -168,9 +168,16 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (details != null) {
+                    val meta = Format.metaLine(Format.views(details.viewCount), Format.uploaded(details.uploadedText))
                     Text(
-                        Format.metaLine(Format.views(details.viewCount), details.uploadedText, if (descriptionOpen) null else "...more"),
-                        style = MaterialTheme.typography.bodySmall,
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(meta)
+                            if (meta.isNotEmpty()) append("  ")
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White, fontWeight = FontWeight.Bold))
+                            append(if (descriptionOpen) "Show less" else "...more")
+                            pop()
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -276,15 +283,25 @@ private fun VideoDetailsList(controller: PlaybackController, state: PlaybackUiSt
 
         if (descriptionOpen && details.description.isNotBlank()) {
             item {
-                Text(
-                    details.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier
+                Column(
+                    Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .background(Surface2, RoundedCornerShape(12.dp))
                         .padding(12.dp),
-                )
+                ) {
+                    Text(details.description, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Show less",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clickable { descriptionOpen = false }
+                            .padding(vertical = 4.dp),
+                    )
+                }
             }
         }
 
