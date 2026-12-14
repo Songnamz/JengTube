@@ -29,6 +29,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import androidx.media3.common.text.CueGroup
 import kotlinx.coroutines.delay
 import xyz.jeng.jengtube.data.Format
 import xyz.jeng.jengtube.data.TranscriptLine
@@ -54,41 +57,52 @@ import xyz.jeng.jengtube.player.PlaybackController
 import xyz.jeng.jengtube.player.PlaybackUiState
 import xyz.jeng.jengtube.ui.theme.JengRed
 
-/** The second subtitle line, at the top of the picture (the normal captions stay at the bottom). */
+/**
+ * Both caption languages together at the bottom of the picture: the normal captions, and the second
+ * language right under them (in a softer yellow, so the two are easy to tell apart).
+ */
 @Composable
-fun SecondCaptionOverlay(controller: PlaybackController, state: PlaybackUiState, modifier: Modifier = Modifier) {
-    val lines = state.secondLines
+fun StackedCaptions(controller: PlaybackController, state: PlaybackUiState, modifier: Modifier = Modifier) {
     if (state.secondCaption == null) return
-    if (lines.isEmpty()) {
-        state.secondCaptionNote?.let { note ->
-            Text(
-                note,
-                color = Color.White,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = modifier
-                    .padding(horizontal = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
+    val player = controller.player
+    // The normal captions, as the player hands them out.
+    var primary by remember(player) { mutableStateOf<String?>(null) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                primary = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }
+                    .joinToString("\n").ifEmpty { null }
+            }
         }
-        return
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
     }
-    var text by remember(lines) { mutableStateOf<String?>(null) }
+    val lines = state.secondLines
+    var second by remember(lines) { mutableStateOf<String?>(null) }
     LaunchedEffect(lines) {
         while (true) {
-            text = Transcripts.lineAt(lines, controller.activePlayer.currentPosition)?.text
+            second = if (lines.isEmpty()) null else Transcripts.lineAt(lines, controller.activePlayer.currentPosition)?.text
             delay(150)
         }
     }
-    val current = text ?: return
+    val note = if (lines.isEmpty()) state.secondCaptionNote else null
+    if (primary == null && second == null && note == null) return
+    Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        primary?.let { CaptionText(it, Color.White, 16) }
+        second?.let { CaptionText(it, Color(0xFFFFE082), 15) }
+        note?.let { CaptionText(it, Color.White, 13) }
+    }
+}
+
+@Composable
+private fun CaptionText(text: String, color: Color, size: Int) {
     Text(
-        current,
-        color = Color.White,
-        fontSize = 15.sp,
+        text,
+        color = color,
+        fontSize = size.sp,
         textAlign = TextAlign.Center,
-        modifier = modifier
-            .padding(horizontal = 24.dp)
+        modifier = Modifier
+            .padding(top = 2.dp)
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )

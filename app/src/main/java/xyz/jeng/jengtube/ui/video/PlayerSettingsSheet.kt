@@ -137,7 +137,7 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                 }
                 Page.SecondCaptions -> {
                     Text(
-                        tr("Shown at the top of the picture, with the normal captions at the bottom. Translations are YouTube's own."),
+                        tr("Shown under the normal captions, in yellow. Translations are YouTube's own."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

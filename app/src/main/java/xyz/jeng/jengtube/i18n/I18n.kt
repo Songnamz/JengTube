@@ -449,7 +449,7 @@ private val TH: Map<String, String> = mapOf(
     "English" to "อังกฤษ",
     "Second captions" to "คำบรรยายที่สอง",
     "Off: show two languages at once" to "ปิด: แสดงสองภาษาพร้อมกัน",
-    "Shown at the top of the picture, with the normal captions at the bottom. Translations are YouTube's own." to "แสดงที่ด้านบนของภาพ ส่วนคำบรรยายปกติอยู่ด้านล่าง คำแปลมาจาก YouTube",
+    "Shown under the normal captions, in yellow. Translations are YouTube's own." to "แสดงใต้คำบรรยายปกติเป็นสีเหลือง คำแปลมาจาก YouTube",
     "Search in video" to "ค้นหาในวิดีโอ",
     "Find words said in this video" to "หาคำที่พูดในวิดีโอนี้",
     "This video has no captions to search." to "วิดีโอนี้ไม่มีคำบรรยายให้ค้นหา",

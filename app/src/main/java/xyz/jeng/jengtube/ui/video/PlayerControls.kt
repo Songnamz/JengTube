@@ -173,8 +173,13 @@ fun PlayerBox(
                 }
             }
     ) {
-        PlayerSurface(player, Modifier.fillMaxSize())
-        SecondCaptionOverlay(controller, state, Modifier.align(Alignment.TopCenter).padding(top = if (fullscreen) 24.dp else 8.dp))
+        // With a second language on, both caption lines are drawn together at the bottom.
+        PlayerSurface(player, Modifier.fillMaxSize(), showSubtitles = state.secondCaption == null)
+        StackedCaptions(
+            controller,
+            state,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = if (controlsVisible) 72.dp else if (fullscreen) 32.dp else 12.dp),
+        )
         SwipeIndicator(swipe, Modifier.align(Alignment.Center))
 
         // While extracting (or for a downloaded audio file), show the thumbnail so the screen isn't empty.

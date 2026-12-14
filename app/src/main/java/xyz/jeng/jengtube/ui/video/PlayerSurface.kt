@@ -19,7 +19,8 @@ import kotlinx.coroutines.delay
 
 /** The video picture. Controls are drawn separately in Compose. */
 @Composable
-fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean = false) {
+/** [showSubtitles]: false while the app draws the captions itself (two languages stacked). */
+fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean = false, showSubtitles: Boolean = true) {
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
@@ -32,6 +33,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
         update = { view ->
             if (view.player !== player) view.player = player
             view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            view.subtitleView?.visibility = if (showSubtitles) android.view.View.VISIBLE else android.view.View.GONE
         },
         onRelease = { view -> view.player = null },
         modifier = modifier,

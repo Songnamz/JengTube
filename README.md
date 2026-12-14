@@ -14,7 +14,7 @@ What JengTube does that the free YouTube app doesn't:
 - **Background play.** Audio keeps going with the screen off or in another app, with controls in the notification, on the lock screen and on headset buttons.
 - **Picture-in-picture** for every video.
 - **SponsorBlock.** Sponsor segments, self-promotion and "subscribe" reminders are skipped automatically, with a one-tap Undo.
-- **Two subtitle languages at once.** Normal captions at the bottom and a second language at the top, e.g. English and Thai together for learning. When a video has no Thai or English track, YouTube's own translation fills in.
+- **Two subtitle languages at once.** Both together at the bottom: normal captions with a second language under them, e.g. English and Thai for learning. When a video has no Thai or English track, YouTube's own translation fills in.
 - **Search inside a video.** Type a word to see every moment it's said (from the captions), then tap to jump there.
 - **Swipe for brightness and volume** in fullscreen: left side for brightness, right side for volume.
 
