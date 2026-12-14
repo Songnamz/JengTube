@@ -247,7 +247,7 @@ class Downloads(
 
     private suspend fun download(entry: DownloadEntry): File {
         // Stream links expire after a few hours: always ask YouTube for fresh ones.
-        val info = repo.streamInfo(entry.url)
+        val info = repo.streamInfo(entry.url, fresh = true)
         if (info.duration <= 0 && info.streamType.name.contains("LIVE")) throw IllegalStateException(tr("Live streams can't be downloaded"))
         val audio = bestAudio(info) ?: throw IllegalStateException(tr("No downloadable audio for this video"))
 

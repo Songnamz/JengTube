@@ -83,6 +83,11 @@ class PlaybackController(
     private var currentInfo: StreamInfo? = null
     private var session: MediaSession? = null
     private var autoplay = true
+    /** The caption track built into the current media source (captions load only once you pick one). */
+    private var captionInSource: CaptionOption? = null
+    /** The next [play] skips saved stream info ([retry]). */
+    private var forceFresh = false
+    private var prefetchJob: Job? = null
 
     init {
         scope.launch {
@@ -139,6 +144,18 @@ class PlaybackController(
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
+            // Start once 1 s is buffered (default 2.5 s), and resume after a stall at 2 s (default 5 s):
+            // videos start noticeably sooner and the rest keeps buffering while they play.
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                        androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                        1_000,
+                        2_000,
+                    )
+                    .build()
+            )
             .build()
 
         exo.addListener(object : Player.Listener {
@@ -187,7 +204,7 @@ class PlaybackController(
             savePosition()
             loadJob?.cancel()
             _state.update { it.copy(loading = true, error = null) }
-            loadJob = scope.launch { loadNative(s.url, s.videoId) }
+            loadJob = scope.launch { loadNative(s.url, s.videoId, fresh = true) }
             return
         }
         logError("playback", error, message)
@@ -284,6 +301,10 @@ class PlaybackController(
             upNext = current.queue.firstOrNull { it.id != videoId },
         )
         sponsor.onNewVideo(videoId)
+        captionInSource = null
+        prefetchJob?.cancel()
+        val fresh = forceFresh
+        forceFresh = false
         // Loop is per video, like on YouTube.
         player.repeatMode = Player.REPEAT_MODE_OFF
         web.loop = false
@@ -297,7 +318,7 @@ class PlaybackController(
             } else if (videoId != null && fallbacks.contains(videoId)) {
                 startWeb(reason = null)
             } else {
-                loadNative(url, videoId)
+                loadNative(url, videoId, fresh)
             }
         }
     }
@@ -349,9 +370,9 @@ class PlaybackController(
         }
     }
 
-    private suspend fun loadNative(url: String, videoId: String?) {
+    private suspend fun loadNative(url: String, videoId: String?, fresh: Boolean = false) {
         try {
-            val info = repo.streamInfo(url)
+            val info = repo.streamInfo(url, fresh)
             currentInfo = info
             val details = info.toDetails()
             val qualities = StreamSelector.qualityOptions(info)
@@ -363,8 +384,11 @@ class PlaybackController(
             updateUpNext()
 
             val resumeAt = positions.startAt(videoId, details.durationSeconds, details.isLive)
+            // No caption tracks yet: each one is a separate download that the video would wait for.
+            // The one you pick is added then (see selectCaption).
+            captionInSource = null
             val source = withContext(Dispatchers.IO) {
-                MediaSourceBuilder.build(info, quality?.stream, StreamSelector.bestAudio(info), captions, info.toMetadata())
+                MediaSourceBuilder.build(info, quality?.stream, StreamSelector.bestAudio(info), emptyList(), info.toMetadata())
             }
             player.setMediaSource(source, resumeAt)
             player.prepare()
@@ -440,7 +464,7 @@ class PlaybackController(
         syncSessionPlayer()
         loadJob = scope.launch {
             if (videoId != null) fallbacks.remove(videoId)
-            loadNative(url, videoId)
+            loadNative(url, videoId, fresh = true)
         }
     }
 
@@ -513,6 +537,18 @@ class PlaybackController(
 
     private fun updateUpNext() {
         _state.update { s -> s.copy(upNext = history.upNext(s)) }
+        prefetchUpNext()
+    }
+
+    /** Fetches the next video's streams while this one plays, so autoplay and "next" start at once. */
+    private fun prefetchUpNext() {
+        prefetchJob?.cancel()
+        val next = _state.value.upNext ?: return
+        prefetchJob = scope.launch {
+            delay(4_000) // let the current video get going first
+            val s = _state.value
+            if (s.upNext?.id == next.id && !s.loading) repo.prefetchStreamInfo(next.url)
+        }
     }
 
     /** Puts [item] at the front of the queue. Starts it right away if nothing is playing. */
@@ -608,6 +644,7 @@ class PlaybackController(
         val s = _state.value
         val url = s.url ?: return
         _state.update { it.copy(videoId = null) } // force a full reload with fresh stream URLs
+        forceFresh = true
         play(url, s.preview, rememberCurrent = false)
     }
 
@@ -623,7 +660,7 @@ class PlaybackController(
             try {
                 val source = withContext(Dispatchers.IO) {
                     MediaSourceBuilder.build(
-                        info, option.stream, StreamSelector.bestAudio(info), _state.value.captions, info.toMetadata()
+                        info, option.stream, StreamSelector.bestAudio(info), listOfNotNull(captionInSource), info.toMetadata()
                     )
                 }
                 player.setMediaSource(source, position)
@@ -656,7 +693,32 @@ class PlaybackController(
 
     fun selectCaption(option: CaptionOption?) {
         _state.update { it.copy(selectedCaption = option) }
-        applyCaption(option)
+        val info = currentInfo
+        if (option == null || option == captionInSource || info == null || _state.value.isWeb || _state.value.offline) {
+            applyCaption(option)
+            return
+        }
+        // Add this caption track to the source, carrying on from the same point.
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        val video = _state.value.selectedQuality?.stream
+        scope.launch {
+            try {
+                val source = withContext(Dispatchers.IO) {
+                    MediaSourceBuilder.build(info, video, StreamSelector.bestAudio(info), listOf(option), info.toMetadata())
+                }
+                if (currentInfo !== info) return@launch
+                captionInSource = option
+                player.setMediaSource(source, position)
+                player.prepare()
+                player.playWhenReady = wasPlaying
+                applyCaption(option)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logError("captions", e, rootMessage(e))
+            }
+        }
     }
 
     private fun applyCaption(option: CaptionOption?) {

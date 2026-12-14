@@ -43,6 +43,12 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
         container.errorReporter.start()
         // Channel pictures saved on the phone (small file; read off the main thread).
         Thread { xyz.jeng.jengtube.data.AvatarCache.attach(filesDir) }.start()
+        // The first video after launch used to wait while YouTube's integrity check (BotGuard)
+        // started in a hidden WebView. Start it now, once the first screen is up, so it's ready.
+        Thread {
+            Thread.sleep(3_000)
+            runCatching { PoTokenProviderImpl.getWebClientPoToken(WARM_UP_VIDEO_ID) }
+        }.start()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -54,6 +60,9 @@ class JengTubeApp : Application(), SingletonImageLoader.Factory {
             .build()
 
     companion object {
+        /** Any video id: the token minted for it is thrown away. */
+        private const val WARM_UP_VIDEO_ID = "jNQXAC9IVRw"
+
         lateinit var instance: JengTubeApp
             private set
     }

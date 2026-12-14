@@ -3,6 +3,8 @@ package xyz.jeng.jengtube.data
 import xyz.jeng.jengtube.i18n.tr
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
@@ -48,6 +50,9 @@ data class CommentsPage(
 class YoutubeRepository {
     companion object {
         const val FOR_YOU = "for_you"
+
+        /** How long a video's fetched streams are reused. YouTube's links last about 6 hours. */
+        private const val STREAM_INFO_TTL_MS = 60 * 60 * 1000L
 
         /** Search used when a chart list is empty or unavailable in this country. */
         private val KIOSK_SEARCH = mapOf(
@@ -234,9 +239,51 @@ class YoutubeRepository {
         PlaylistInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId&list=RD$videoId").relatedItems.toVideoItems()
     }
 
-    suspend fun streamInfo(url: String): StreamInfo = withContext(Dispatchers.IO) {
-        StreamInfo.getInfo(service, url)
+    /**
+     * A video's streams and details. Kept for [STREAM_INFO_TTL_MS] (stream links stay valid for
+     * hours), so the next video, which is prefetched while the current one plays, opens at once.
+     * [fresh]: skip the saved copy (after a 403, a retry, or for downloads).
+     * A request already on its way is shared rather than made twice.
+     */
+    suspend fun streamInfo(url: String, fresh: Boolean = false): StreamInfo {
+        val key = videoIdOf(url) ?: return withContext(Dispatchers.IO) { StreamInfo.getInfo(service, url) }
+        if (!fresh) {
+            synchronized(streamCache) { streamCache[key] }
+                ?.takeIf { System.currentTimeMillis() - it.second < STREAM_INFO_TTL_MS }
+                ?.let { return it.first }
+        }
+        val request = synchronized(streamCache) {
+            inFlight[key]?.takeIf { !fresh && it.isActive } ?: prefetchScope.async {
+                StreamInfo.getInfo(service, url).also { info ->
+                    synchronized(streamCache) { streamCache[key] = info to System.currentTimeMillis() }
+                }
+            }.also { inFlight[key] = it }
+        }
+        try {
+            return request.await()
+        } finally {
+            synchronized(streamCache) { if (inFlight[key] === request && !request.isActive) inFlight.remove(key) }
+        }
     }
+
+    /** Starts fetching a video's details in the background, so opening it later is instant. */
+    fun prefetchStreamInfo(url: String) {
+        val key = videoIdOf(url) ?: return
+        synchronized(streamCache) {
+            val saved = streamCache[key]
+            if (saved != null && System.currentTimeMillis() - saved.second < STREAM_INFO_TTL_MS / 2) return
+            if (inFlight[key]?.isActive == true) return
+        }
+        prefetchScope.launch { runCatching { streamInfo(url) } }
+    }
+
+    private val prefetchScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** The last few videos' stream info, by video id, with when it was fetched. Most recent last. */
+    private val streamCache = object : LinkedHashMap<String, Pair<StreamInfo, Long>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<StreamInfo, Long>>?) = size > 12
+    }
+    private val inFlight = HashMap<String, kotlinx.coroutines.Deferred<StreamInfo>>()
 
     /** First page of a video's comments (top comments first, like YouTube). */
     suspend fun comments(videoUrl: String): CommentsPage = withContext(Dispatchers.IO) {

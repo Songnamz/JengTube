@@ -128,4 +128,7 @@ dependencies {
     implementation(libs.rxandroid)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.guava)
+    // Compose, Media3 and the other libraries ship precompiled-code profiles, but only the Play Store
+    // applies them. This applies them on a sideloaded install too: faster start-up and smoother scrolling.
+    implementation(libs.androidx.profileinstaller)
 }
