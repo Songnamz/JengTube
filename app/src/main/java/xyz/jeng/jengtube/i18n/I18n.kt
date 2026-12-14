@@ -353,7 +353,6 @@ private val TH: Map<String, String> = mapOf(
     "Show less" to "แสดงน้อยลง",
     "...more" to "...เพิ่มเติม",
     "Like" to "ชอบ",
-    "Dislike" to "ไม่ชอบ",
     "Save" to "บันทึก",
     "Share" to "แชร์",
     "Share video" to "แชร์วิดีโอ",
@@ -425,4 +424,19 @@ private val TH: Map<String, String> = mapOf(
     "Kept out of Home and Up next, but still found in Search." to "ไม่แสดงในหน้าแรกและวิดีโอถัดไป แต่ยังค้นหาได้",
     "Unknown channel" to "ไม่ทราบชื่อช่อง",
     "Video %s" to "วิดีโอ %s",
+    "Back up to a file" to "สำรองข้อมูลเป็นไฟล์",
+    "Settings, watch history, searches, and blocked and hidden channels and videos" to
+        "การตั้งค่า ประวัติการดู การค้นหา และช่องและวิดีโอที่บล็อกหรือซ่อน",
+    "Restore from a file" to "กู้คืนจากไฟล์",
+    "Adds a backup to what's on this phone. Nothing is deleted." to "เพิ่มข้อมูลจากไฟล์สำรองเข้ากับข้อมูลในเครื่อง ไม่มีอะไรถูกลบ",
+    "Backed up %d watched video(s), %d search(es) and %d hidden item(s)" to
+        "สำรองวิดีโอที่ดู %d รายการ การค้นหา %d รายการ และรายการที่ซ่อน %d รายการแล้ว",
+    "Backup failed: %s" to "สำรองข้อมูลไม่สำเร็จ: %s",
+    "Restored: %d new watched video(s), %d new search(es), %d new hidden item(s)" to
+        "กู้คืนแล้ว: วิดีโอที่ดูใหม่ %d รายการ การค้นหาใหม่ %d รายการ รายการที่ซ่อนใหม่ %d รายการ",
+    "This file isn't a JengTube backup" to "ไฟล์นี้ไม่ใช่ไฟล์สำรองของ JengTube",
+    "Restore failed: %s" to "กู้คืนไม่สำเร็จ: %s",
+    "Restart" to "เริ่มใหม่",
+    "Not now" to "ไว้ทีหลัง",
+    "The backup uses %s. Restart the app to switch to it?" to "ไฟล์สำรองใช้ภาษา%s เริ่มแอปใหม่เพื่อเปลี่ยนภาษาไหม",
 )

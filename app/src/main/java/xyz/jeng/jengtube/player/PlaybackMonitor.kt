@@ -1,0 +1,125 @@
+package xyz.jeng.jengtube.player
+
+import android.content.Context
+import android.media.AudioManager
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import xyz.jeng.jengtube.player.web.WebPlayer
+
+/** Playback meant to run but not running this long counts as a stall worth reporting. */
+private const val STALL_SECONDS = 6
+
+/** The web player loading this long while meant to play counts as stuck. */
+const val WEB_STUCK_SECONDS = 20
+
+/**
+ * Checks playback once a second:
+ * - phone calls: Android denies audio focus during a call, which keeps ExoPlayer paused even when
+ *   you press play, so focus handling is turned off while a call is active;
+ * - stalls: playback meant to run but not running gets logged and reported;
+ * - a web page that never gets as far as a video calls [onWebStuck].
+ */
+class PlaybackMonitor(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val state: StateFlow<PlaybackUiState>,
+    private val exo: ExoPlayer,
+    private val web: () -> WebPlayer,
+    private val activePlayer: () -> Player,
+    private val diagnostics: PlaybackDiagnostics,
+    private val onWebStuck: () -> Unit,
+) {
+    /** Seconds in a row that playback was meant to run but didn't. */
+    private var stalledSeconds = 0
+    /** Seconds in a row that the web player was meant to play but stayed loading. */
+    private var webStuckSeconds = 0
+    private var inCall = false
+    private var tick = 0
+
+    fun start() {
+        scope.launch {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            while (isActive) {
+                check(audioManager)
+                delay(1_000)
+            }
+        }
+    }
+
+    /** A new video or engine: count from zero again. */
+    fun resetWebStuck() {
+        webStuckSeconds = 0
+    }
+
+    private fun check(audioManager: AudioManager) {
+        val nowInCall = audioManager.mode == AudioManager.MODE_IN_CALL ||
+            audioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+        val p = activePlayer()
+        val s = state.value
+        if (++tick % 5 == 0 && (inCall || p.playWhenReady)) {
+            diagnostics.add(
+                "app: mode=${audioManager.mode} web=${s.isWeb} playWhenReady=${p.playWhenReady} isPlaying=${p.isPlaying} state=${p.playbackState}"
+            )
+        }
+        checkStall(s, p)
+        checkWebStuck(s)
+        if (nowInCall != inCall) onCallChanged(nowInCall, audioManager.mode)
+    }
+
+    private fun checkStall(s: PlaybackUiState, p: Player) {
+        val stalled = s.hasVideo && !s.loading && s.error == null && p.playWhenReady && !p.isPlaying &&
+            p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
+        if (!stalled) {
+            stalledSeconds = 0
+            return
+        }
+        if (++stalledSeconds == STALL_SECONDS) {
+            diagnostics.markProblem()
+            val where = diagnostics.where(s)
+            diagnostics.add("stalled: meant to play but not playing for $STALL_SECONDS s ($where, state=${p.playbackState})")
+            // Saved once what follows has been recorded too, labelled with where it happened
+            // (it used to wait for the next PiP exit and was reported as a PiP problem).
+            diagnostics.saveSoon("stall-diagnostics") { "Playback stalled $where" }
+        }
+    }
+
+    // The web page sometimes never gets as far as a video (seen: 70 s of loading until the user
+    // minimized).
+    private fun checkWebStuck(s: PlaybackUiState) {
+        if (!s.isWeb || !s.hasVideo || s.error != null) {
+            webStuckSeconds = 0
+            return
+        }
+        val w = web().player
+        if (w.playWhenReady && w.playbackState == Player.STATE_BUFFERING) {
+            if (++webStuckSeconds == WEB_STUCK_SECONDS) {
+                webStuckSeconds = 0
+                onWebStuck()
+            }
+        } else {
+            webStuckSeconds = 0
+        }
+    }
+
+    private fun onCallChanged(nowInCall: Boolean, mode: Int) {
+        inCall = nowInCall
+        val isWeb = state.value.isWeb
+        if (inCall) {
+            diagnostics.add("call started (mode=$mode, web=$isWeb, playing=${activePlayer().isPlaying})")
+            // Pause when the call starts (as usual); you can press play during the call.
+            exo.pause()
+            if (isWeb) web().player.pause()
+        } else {
+            diagnostics.add("call ended")
+            diagnostics.save("call-diagnostics", "What happened to playback during the call")
+        }
+        exo.setAudioAttributes(exo.audioAttributes, /* handleAudioFocus = */ !inCall)
+        // Web player: Android keeps pausing the page during a call; undo pauses you didn't make.
+        web().keepPlaying = inCall
+    }
+}

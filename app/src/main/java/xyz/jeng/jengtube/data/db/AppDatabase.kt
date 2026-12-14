@@ -224,6 +224,13 @@ interface FallbackVideoDao {
 
     @Query("DELETE FROM fallback_videos")
     suspend fun clear()
+
+    /** For backups. */
+    @Query("SELECT * FROM fallback_videos")
+    suspend fun everything(): List<FallbackVideo>
+
+    @Upsert
+    suspend fun addAll(entries: List<FallbackVideo>)
 }
 
 @Dao
@@ -239,6 +246,13 @@ interface SearchHistoryDao {
 
     @Query("DELETE FROM search_history")
     suspend fun clear()
+
+    /** For backups. */
+    @Query("SELECT * FROM search_history")
+    suspend fun everything(): List<SearchHistoryEntry>
+
+    @Upsert
+    suspend fun addAll(entries: List<SearchHistoryEntry>)
 }
 
 @Dao
@@ -260,6 +274,13 @@ interface WatchHistoryDao {
 
     @Query("DELETE FROM watch_history")
     suspend fun clear()
+
+    /** For backups. */
+    @Query("SELECT * FROM watch_history")
+    suspend fun everything(): List<WatchHistoryEntry>
+
+    @Upsert
+    suspend fun upsertAll(entries: List<WatchHistoryEntry>)
 }
 
 @Dao
@@ -279,8 +300,8 @@ interface ErrorLogDao {
         SearchHistoryEntry::class, WatchHistoryEntry::class, ErrorLogEntry::class, FallbackVideo::class,
         UploadNotification::class, DownloadEntry::class,
     ],
-    version = 5,
-    exportSchema = false,
+    version = AppDatabase.VERSION,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun searchHistoryDao(): SearchHistoryDao
@@ -291,10 +312,41 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
 
     companion object {
-        fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "jengtube.db")
+        /** Raise it with every schema change, and add a Migration below: there's no wiping fallback. */
+        const val VERSION = 5
+        const val NAME = "jengtube.db"
+
+        /**
+         * No destructive fallback: a missing migration used to silently delete watch history, resume
+         * positions and the web-player list. Now it fails loudly (the crash is reported), and the old
+         * file is copied aside first by [backUpBeforeUpgrade], so nothing is lost either way.
+         */
+        fun create(context: Context): AppDatabase {
+            backUpBeforeUpgrade(context)
+            return Room.databaseBuilder(context, AppDatabase::class.java, NAME)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
+        }
+
+        /**
+         * Before Room upgrades an older database, keep a copy of it as jengtube.db.before-v<N>
+         * (the newest copy only). The version is read from the SQLite header (bytes 60-63), which
+         * needs no database connection.
+         */
+        private fun backUpBeforeUpgrade(context: Context) {
+            runCatching {
+                val db = context.getDatabasePath(NAME)
+                if (!db.exists() || db.length() < 100) return
+                val header = ByteArray(64)
+                java.io.RandomAccessFile(db, "r").use { it.readFully(header) }
+                val version = java.nio.ByteBuffer.wrap(header, 60, 4).int
+                if (version !in 1 until VERSION) return
+                db.parentFile?.listFiles { f -> f.name.startsWith("$NAME.before-v") }?.forEach { it.delete() }
+                for (suffix in listOf("", "-wal", "-shm")) {
+                    val file = java.io.File(db.path + suffix)
+                    if (file.exists()) file.copyTo(java.io.File(db.parent, "$NAME.before-v$version$suffix"), overwrite = true)
+                }
+            }
+        }
     }
 }

@@ -8,6 +8,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -83,6 +85,39 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> U
     var languageDialog by remember { mutableStateOf(false) }
     val fallbackCountFlow = remember { container.fallbackVideos.count() }
     val fallbackCount by fallbackCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    var backupBusy by remember { mutableStateOf(false) }
+    var restartFor by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        scope.launch {
+            val message = try {
+                val c = container.backup.export(uri)
+                tr("Backed up %d watched video(s), %d search(es) and %d hidden item(s)", c.watched, c.searches, c.hidden)
+            } catch (e: Exception) {
+                tr("Backup failed: %s", e.message ?: e.javaClass.simpleName)
+            }
+            backupBusy = false
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        scope.launch {
+            val message = try {
+                val r = container.backup.restore(uri)
+                restartFor = r.language
+                tr("Restored: %d new watched video(s), %d new search(es), %d new hidden item(s)", r.counts.watched, r.counts.searches, r.counts.hidden)
+            } catch (e: xyz.jeng.jengtube.data.Backup.NotABackup) {
+                tr("This file isn't a JengTube backup")
+            } catch (e: Exception) {
+                tr("Restore failed: %s", e.message ?: e.javaClass.simpleName)
+            }
+            backupBusy = false
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
 
     Scaffold(topBar = { BackTopBar(tr("Settings"), onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
@@ -126,6 +161,18 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> U
 
             HorizontalDivider()
             SectionTitle(tr("Data"))
+            ListItem(
+                headlineContent = { Text(tr("Back up to a file")) },
+                supportingContent = { Text(tr("Settings, watch history, searches, and blocked and hidden channels and videos")) },
+                modifier = Modifier.clickable(enabled = !backupBusy) { exportLauncher.launch(xyz.jeng.jengtube.data.Backup.fileName()) },
+            )
+            ListItem(
+                headlineContent = { Text(tr("Restore from a file")) },
+                supportingContent = { Text(tr("Adds a backup to what's on this phone. Nothing is deleted.")) },
+                modifier = Modifier.clickable(enabled = !backupBusy) {
+                    importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                },
+            )
             ListItem(
                 headlineContent = { Text(tr("Clear search history")) },
                 modifier = Modifier.clickable {
@@ -217,6 +264,21 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> U
                 modifier = Modifier.clickable { container.updater.check() },
             )
         }
+    }
+
+    restartFor?.let { language ->
+        AlertDialog(
+            onDismissRequest = { restartFor = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    restartFor = null
+                    xyz.jeng.jengtube.i18n.I18n.set(context, language)
+                }) { Text(tr("Restart")) }
+            },
+            dismissButton = { TextButton(onClick = { restartFor = null }) { Text(tr("Not now")) } },
+            title = { Text("ภาษา / Language") },
+            text = { Text(tr("The backup uses %s. Restart the app to switch to it?", languageName(language))) },
+        )
     }
 
     if (languageDialog) {

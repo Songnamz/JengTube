@@ -56,6 +56,26 @@ jobs:
           set -o pipefail
           gradle :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
 
+      - name: Check Room schemas
+        run: |
+          # A schema file already in git that now has a different identityHash means the tables changed
+          # but AppDatabase.VERSION didn't: installed apps would crash on open (there's no wiping fallback).
+          if git diff -U0 -- app/schemas | grep -q '"identityHash"'; then
+            git diff -- app/schemas | head -n 60
+            echo "::error title=Database changed without a new version::Raise AppDatabase.VERSION and add a Migration for the change."
+            exit 1
+          fi
+
+      - name: Commit new Room schemas
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git add app/schemas
+          if git diff --cached --quiet; then echo "No new schemas"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Room schema files [skip ci]"
+          # A push made with GITHUB_TOKEN doesn't start another build. Pull before your next push.
+          git push origin HEAD:main || echo "::warning::Couldn't push the new schema files (main moved on). The next build tries again."
+
       - name: Show compile errors
         if: failure()
         run: |

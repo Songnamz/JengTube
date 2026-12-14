@@ -6,9 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Download
@@ -314,17 +312,6 @@ private fun VideoDetailsList(
                     icon = { Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, tr("Like"), Modifier.size(18.dp)) },
                     text = if (likes >= 0) Format.compactNumber(likes) else tr("Like"),
                     onClick = { if (videoId != null) accountActions.rate(videoId, Rating.LIKE) },
-                )
-                Pill(
-                    icon = {
-                        Icon(
-                            if (accountState.rating == Rating.DISLIKE) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                            tr("Dislike"),
-                            Modifier.size(18.dp),
-                        )
-                    },
-                    text = "",
-                    onClick = { if (videoId != null) accountActions.rate(videoId, Rating.DISLIKE) },
                 )
                 Pill(
                     icon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(18.dp)) },

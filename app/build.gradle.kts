@@ -82,6 +82,9 @@ android {
 
 ksp {
     arg("room.generateKotlin", "true")
+    // The database's shape at each version, kept in git (CI commits new files to main). Needed to
+    // write and test migrations: without them a schema change can't be checked against the old one.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

@@ -12,6 +12,7 @@ class AppContainer(context: Context) {
     val youtube = YoutubeRepository()
     val homeCache = xyz.jeng.jengtube.data.HomeCache(context.filesDir)
     val feedFilter = xyz.jeng.jengtube.data.FeedFilter(context.applicationContext)
+    val backup = xyz.jeng.jengtube.data.Backup(context.applicationContext, database, settings, feedFilter)
     val errorLog = database.errorLogDao()
     val watchHistory = database.watchHistoryDao()
     val watchProgress = xyz.jeng.jengtube.data.WatchProgress(watchHistory)

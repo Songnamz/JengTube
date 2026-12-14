@@ -60,6 +60,18 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDownloadQuality(value: String) = context.dataStore.edit { it[Keys.downloadQuality] = value }
     suspend fun setSendErrorReports(value: Boolean) = context.dataStore.edit { it[Keys.sendErrorReports] = value }
 
+    /** Puts back every setting from a backup (not the Google accounts: you sign in again). */
+    suspend fun restore(value: AppSettings) = context.dataStore.edit {
+        it[Keys.quality] = value.defaultQuality
+        it[Keys.background] = value.backgroundPlay
+        it[Keys.autoPip] = value.autoPip
+        it[Keys.autoplay] = value.autoplay
+        it[Keys.sponsorBlock] = value.sponsorBlock
+        it[Keys.sponsorSkip] = value.sponsorSkip
+        it[Keys.downloadQuality] = value.downloadQuality
+        it[Keys.sendErrorReports] = value.sendErrorReports
+    }
+
     /** Whether the user signed in with Google (the token itself is kept by Google Play services). */
     suspend fun isGoogleSignedIn(): Boolean = context.dataStore.data.first()[Keys.googleSignedIn] ?: false
     suspend fun setGoogleSignedIn(value: Boolean) = context.dataStore.edit { it[Keys.googleSignedIn] = value }

@@ -107,6 +107,20 @@ class FeedFilter(context: Context) {
 
     fun clear() = update { Hidden() }
 
+    /** Everything hidden or blocked, as JSON (for backups). */
+    fun exportJson(): String = toJson(_hidden.value)
+
+    /** Adds what a backup hid or blocked to what's hidden now. Returns how many entries were new. */
+    fun importJson(json: String): Int {
+        val incoming = fromJson(json)
+        val now = _hidden.value
+        val newVideos = incoming.videos.filter { v -> now.videos.none { it.id == v.id } }
+        val newNotRecommended = incoming.notRecommended.filter { c -> now.notRecommended.none { it.key == c.key } }
+        val newBlocked = incoming.blocked.filter { c -> now.blocked.none { it.key == c.key } }
+        update { copy(videos = videos + newVideos, notRecommended = notRecommended + newNotRecommended, blocked = blocked + newBlocked) }
+        return newVideos.size + newNotRecommended.size + newBlocked.size
+    }
+
     private fun update(change: Hidden.() -> Hidden) {
         val value = _hidden.value.change()
         _hidden.value = value
