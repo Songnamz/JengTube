@@ -53,6 +53,7 @@ import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
@@ -369,6 +370,15 @@ private fun VideoDetailsList(
                             onClick = { share(state.url) },
                         )
                     }
+                }
+                if (state.captions.isNotEmpty()) {
+                    var transcript by remember { mutableStateOf(false) }
+                    Pill(
+                        icon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+                        text = tr("Search in video"),
+                        onClick = { transcript = true },
+                    )
+                    if (transcript) TranscriptSheet(controller, state) { transcript = false }
                 }
             }
         }

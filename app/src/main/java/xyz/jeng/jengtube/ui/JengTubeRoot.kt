@@ -227,8 +227,10 @@ private fun MainUi(
                         onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
                         onSearch = openSearch,
                         onSettings = openSettings,
+                        onShowWatchTime = { nav.navigate("watchtime") },
                     )
                 }
+                composable("watchtime") { xyz.jeng.jengtube.ui.library.WatchTimeScreen(onBack = { nav.popBackStack() }) }
                 composable(
                     "playlist/{id}?title={title}&public={public}",
                     arguments = listOf(

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -94,6 +95,7 @@ fun LibraryScreen(
     onOpenChannel: (url: String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
+    onShowWatchTime: () -> Unit = {},
 ) {
     val container = LocalContext.current.appContainer
     val historyFlow = remember { container.watchHistory.all() }
@@ -155,6 +157,17 @@ fun LibraryScreen(
                         }
                     }
                 }
+            }
+
+            // --- Watch time ---
+            item {
+                val today by container.watchTime.today.collectAsStateWithLifecycle()
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text(tr("Watch time")) },
+                    supportingContent = { Text(tr("Today: %s", xyz.jeng.jengtube.data.Format.watchTime(today))) },
+                    leadingContent = { Icon(Icons.Outlined.BarChart, null) },
+                    modifier = Modifier.clickable(onClick = onShowWatchTime),
+                )
             }
 
             // --- History ---

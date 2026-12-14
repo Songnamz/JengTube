@@ -65,19 +65,29 @@ class FeedFilter(context: Context) {
         val videos: List<VideoRef> = emptyList(),
         val notRecommended: List<ChannelRef> = emptyList(),
         val blocked: List<ChannelRef> = emptyList(),
+        /** Words that hide any video whose title contains them (spoilers, topics you're tired of). */
+        val keywords: List<String> = emptyList(),
     ) {
         private val videoIds = videos.map { it.id }.toSet()
+        private val lowerKeywords = keywords.map { it.lowercase() }
 
         fun isBlocked(channelUrl: String?, channelName: String) = blocked.any { it.matches(channelUrl, channelName) }
 
-        /** Shown anywhere: its channel isn't blocked. */
-        fun visible(item: VideoItem) = !isBlocked(item.channelUrl, item.channelName)
+        /** The title contains one of your hidden words. */
+        fun hasHiddenWord(title: String): Boolean {
+            if (lowerKeywords.isEmpty()) return false
+            val t = title.lowercase()
+            return lowerKeywords.any { t.contains(it) }
+        }
+
+        /** Shown anywhere: its channel isn't blocked and its title has none of your hidden words. */
+        fun visible(item: VideoItem) = !isBlocked(item.channelUrl, item.channelName) && !hasHiddenWord(item.title)
 
         /** Shown as a recommendation (Home, Up next, autoplay). */
         fun allows(item: VideoItem) =
             visible(item) && item.id !in videoIds && notRecommended.none { it.matches(item.channelUrl, item.channelName) }
 
-        val isEmpty get() = videos.isEmpty() && notRecommended.isEmpty() && blocked.isEmpty()
+        val isEmpty get() = videos.isEmpty() && notRecommended.isEmpty() && blocked.isEmpty() && keywords.isEmpty()
     }
 
     private val _hidden = MutableStateFlow(load())
@@ -107,6 +117,15 @@ class FeedFilter(context: Context) {
 
     fun clear() = update { Hidden() }
 
+    /** Hides every video with [word] in its title (ignoring case). */
+    fun addKeyword(word: String) {
+        val w = word.trim()
+        if (w.isEmpty()) return
+        update { if (keywords.any { it.equals(w, ignoreCase = true) }) this else copy(keywords = keywords + w) }
+    }
+
+    fun removeKeyword(word: String) = update { copy(keywords = keywords - word) }
+
     /** Everything hidden or blocked, as JSON (for backups). */
     fun exportJson(): String = toJson(_hidden.value)
 
@@ -117,8 +136,16 @@ class FeedFilter(context: Context) {
         val newVideos = incoming.videos.filter { v -> now.videos.none { it.id == v.id } }
         val newNotRecommended = incoming.notRecommended.filter { c -> now.notRecommended.none { it.key == c.key } }
         val newBlocked = incoming.blocked.filter { c -> now.blocked.none { it.key == c.key } }
-        update { copy(videos = videos + newVideos, notRecommended = notRecommended + newNotRecommended, blocked = blocked + newBlocked) }
-        return newVideos.size + newNotRecommended.size + newBlocked.size
+        val newKeywords = incoming.keywords.filter { k -> now.keywords.none { it.equals(k, ignoreCase = true) } }
+        update {
+            copy(
+                videos = videos + newVideos,
+                notRecommended = notRecommended + newNotRecommended,
+                blocked = blocked + newBlocked,
+                keywords = keywords + newKeywords,
+            )
+        }
+        return newVideos.size + newNotRecommended.size + newBlocked.size + newKeywords.size
     }
 
     private fun update(change: Hidden.() -> Hidden) {
@@ -149,6 +176,7 @@ class FeedFilter(context: Context) {
             })
             .put("notRecommended", channels(h.notRecommended))
             .put("blocked", channels(h.blocked))
+            .put("keywords", JSONArray(h.keywords))
             .toString()
     }
 
@@ -163,7 +191,8 @@ class FeedFilter(context: Context) {
                 a.getJSONObject(i).let { VideoRef(it.getString("id"), it.str("title").orEmpty(), it.str("channel").orEmpty(), it.str("thumb")) }
             }
         }.orEmpty()
-        return Hidden(videos, channels("notRecommended"), channels("blocked"))
+        val keywords = o.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+        return Hidden(videos, channels("notRecommended"), channels("blocked"), keywords)
     }
 
     companion object {

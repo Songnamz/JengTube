@@ -18,7 +18,8 @@ import xyz.jeng.jengtube.i18n.I18n
 /**
  * Everything that only lives on this phone, in one JSON file you can keep somewhere safe:
  * settings, watch history (with resume positions, which "For you" is built from), search history,
- * blocked and hidden channels and videos, and the videos that always open in the web player.
+ * blocked and hidden channels, videos and words, channel groups, watch-time stats, and the videos
+ * that always open in the web player.
  *
  * Not included: Google accounts (sign in again), downloads (the files themselves), the error log,
  * and caches. Restoring adds to what's on the phone; it never deletes anything.
@@ -28,6 +29,8 @@ class Backup(
     private val database: AppDatabase,
     private val settings: SettingsRepository,
     private val feedFilter: FeedFilter,
+    private val channelGroups: ChannelGroups,
+    private val watchTime: WatchTime,
 ) {
     data class Counts(val watched: Int, val searches: Int, val hidden: Int, val webPlayer: Int)
 
@@ -54,7 +57,8 @@ class Backup(
                 .put("sponsorBlock", s.sponsorBlock)
                 .put("sponsorSkip", JSONArray(s.sponsorSkip.sorted()))
                 .put("downloadQuality", s.downloadQuality)
-                .put("sendErrorReports", s.sendErrorReports))
+                .put("sendErrorReports", s.sendErrorReports)
+                .put("watchLimitMinutes", watchTime.limitMinutes.value))
             .put("watchHistory", JSONArray().apply {
                 watched.forEach {
                     put(JSONObject()
@@ -75,6 +79,8 @@ class Backup(
                 web.forEach { put(JSONObject().put("videoId", it.videoId).put("addedAt", it.addedAt).put("reason", it.reason)) }
             })
             .put("hidden", JSONObject(feedFilter.exportJson()))
+            .put("channelGroups", JSONArray(channelGroups.exportJson()))
+            .put("watchTime", JSONObject(watchTime.exportJson()))
         val out = context.contentResolver.openOutputStream(to, "wt") ?: error("Couldn't open the file to write")
         out.use { it.write(json.toString(1).toByteArray(Charsets.UTF_8)) }
         Counts(watched.size, searches.size, feedFilter.hidden.value.let { it.videos.size + it.notRecommended.size + it.blocked.size }, web.size)
@@ -123,6 +129,8 @@ class Backup(
             database.fallbackVideoDao().addAll(web)
         }
         val hidden = json.optJSONObject("hidden")?.let { feedFilter.importJson(it.toString()) } ?: 0
+        json.optJSONArray("channelGroups")?.let { channelGroups.importJson(it.toString()) }
+        json.optJSONObject("watchTime")?.let { watchTime.importJson(it.toString()) }
 
         var language: String? = null
         json.optJSONObject("settings")?.let { o ->
@@ -140,6 +148,7 @@ class Backup(
                     sendErrorReports = o.optBoolean("sendErrorReports", d.sendErrorReports),
                 )
             )
+            if (o.has("watchLimitMinutes")) watchTime.setLimitMinutes(o.optInt("watchLimitMinutes"))
             o.str("language")?.takeIf { it != I18n.choice && it in setOf(I18n.SYSTEM, I18n.ENGLISH, I18n.THAI) }?.let { language = it }
         }
         Restored(Counts(newWatched, newSearches, hidden, web.size), language)

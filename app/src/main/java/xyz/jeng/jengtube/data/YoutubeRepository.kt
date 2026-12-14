@@ -181,6 +181,31 @@ class YoutubeRepository {
         )
     }
 
+    /**
+     * A channel's newest videos, each with when it came out (epoch ms; null when YouTube doesn't say),
+     * for channel-group feeds. Needs no Google account.
+     */
+    suspend fun channelLatest(url: String): List<Pair<VideoItem, Long?>> = withContext(Dispatchers.IO) {
+        val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(service, url)
+        val avatar = info.avatars.best(240)
+        AvatarCache.put(info.url, avatar)
+        AvatarCache.put(url, avatar)
+        val tab = info.tabs.firstOrNull {
+            it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS)
+        } ?: return@withContext emptyList()
+        val tabInfo = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(service, tab)
+        tabInfo.relatedItems.mapNotNull { item ->
+            val video = item.toVideoItemOrNull() ?: return@mapNotNull null
+            val date = (item as? org.schabi.newpipe.extractor.stream.StreamInfoItem)?.uploadDate
+                ?.offsetDateTime()?.toInstant()?.toEpochMilli()
+            video.copy(
+                channelName = video.channelName.ifEmpty { info.name.orEmpty() },
+                channelUrl = video.channelUrl ?: info.url,
+                channelAvatarUrl = video.channelAvatarUrl ?: avatar,
+            ) to date
+        }
+    }
+
     suspend fun channelMore(page: ChannelPage, next: Page): FeedPage = withContext(Dispatchers.IO) {
         val tab = page.videosTab ?: return@withContext FeedPage(emptyList(), null)
         val more = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(service, tab, next)

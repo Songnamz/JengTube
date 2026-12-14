@@ -94,6 +94,7 @@ fun PlayerBox(
     var fastForwarding by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     val collapseThreshold = with(LocalDensity.current) { 96.dp.toPx() }
+    val swipe = rememberSwipeAdjust(fullscreen)
 
     LaunchedEffect(controlsVisible, progress.isPlaying, seekFlashKey) {
         if (controlsVisible && progress.isPlaying) {
@@ -141,19 +142,40 @@ fun PlayerBox(
             }
             .pointerInput(fullscreen) {
                 var total = 0f
+                // Fullscreen: swiping on the left third changes brightness, on the right third volume.
+                // The middle (and the whole player when not fullscreen) minimizes / goes fullscreen.
+                var zone = SwipeZone.NONE
                 detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
+                    onDragStart = { offset ->
+                        total = 0f
+                        zone = when {
+                            !fullscreen -> SwipeZone.NONE
+                            offset.x < size.width / 3f -> SwipeZone.BRIGHTNESS
+                            offset.x > size.width * 2f / 3f -> SwipeZone.VOLUME
+                            else -> SwipeZone.NONE
+                        }
+                        if (zone != SwipeZone.NONE) swipe.begin(zone)
+                    },
                     onDragEnd = {
-                        if (total > collapseThreshold) {
+                        if (zone != SwipeZone.NONE) {
+                            swipe.end()
+                        } else if (total > collapseThreshold) {
                             if (fullscreen) onToggleFullscreen() else onCollapse()
                         } else if (total < -collapseThreshold && !fullscreen) {
                             onToggleFullscreen()
                         }
                     },
-                ) { _, dragAmount -> total += dragAmount }
+                    onDragCancel = { if (zone != SwipeZone.NONE) swipe.end() },
+                ) { _, dragAmount ->
+                    total += dragAmount
+                    // A swipe the full height of the player goes from 0 to 100 %.
+                    if (zone != SwipeZone.NONE) swipe.change(-dragAmount / size.height)
+                }
             }
     ) {
         PlayerSurface(player, Modifier.fillMaxSize())
+        SecondCaptionOverlay(controller, state, Modifier.align(Alignment.TopCenter).padding(top = if (fullscreen) 24.dp else 8.dp))
+        SwipeIndicator(swipe, Modifier.align(Alignment.Center))
 
         // While extracting (or for a downloaded audio file), show the thumbnail so the screen isn't empty.
         if (state.offlineAudio && !state.loading) {

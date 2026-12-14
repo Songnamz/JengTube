@@ -8,13 +8,26 @@ Website: <https://jengtube.songnam.xyz> · [Privacy Policy](https://jengtube.son
 
 What JengTube does that the free YouTube app doesn't:
 
+**Watching**
 - **No ads.** Videos play through [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and Media3, so nothing from Google's ad system loads.
 - **No Shorts.** No Shorts tab, and Shorts are filtered out of every list.
 - **Background play.** Audio keeps going with the screen off or in another app, with controls in the notification, on the lock screen and on headset buttons.
 - **Picture-in-picture** for every video.
-- **Downloads you keep.** Save a video in the quality you choose, or audio only. Audio goes to the phone's **Music/JengTube** folder, so other music apps can play it too.
 - **SponsorBlock.** Sponsor segments, self-promotion and "subscribe" reminders are skipped automatically, with a one-tap Undo.
+- **Two subtitle languages at once.** Normal captions at the bottom and a second language at the top, e.g. English and Thai together for learning. When a video has no Thai or English track, YouTube's own translation fills in.
+- **Search inside a video.** Type a word to see every moment it's said (from the captions), then tap to jump there.
+- **Swipe for brightness and volume** in fullscreen: left side for brightness, right side for volume.
+
+**Your feeds, your rules**
+- **Hidden words.** Any video with one of your words in its title disappears from Home, Search, Subscriptions and Up next. Good for spoilers.
+- **Block channels everywhere.** A blocked channel is gone from every list and from autoplay, not just from recommendations.
+- **Channel groups.** Sort channels into groups like "Thai", "Tech" or "Music", each with its own feed in Subscriptions. No Google account needed: any channel can go in a group.
 - **No account needed.** "For you" is built from what you watch, and that history stays on the phone. Signing in with Google is optional (see [SETUP.md](SETUP.md)).
+
+**Yours to keep**
+- **Downloads you keep.** Save a video in the quality you choose, or audio only. Audio goes to the phone's **Music/JengTube** folder, so other music apps can play it too.
+- **Watch time per channel.** Today, the last 7 days, which channels take your time, and an optional daily-limit reminder.
+- **Back up and restore.** Settings, history, searches, blocked and hidden items, channel groups and watch time in one file you can keep or move to a new phone.
 
 ## Install
 

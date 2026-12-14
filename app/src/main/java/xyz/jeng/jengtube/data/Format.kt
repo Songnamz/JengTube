@@ -52,6 +52,19 @@ object Format {
         else String.format(Locale.US, "%d:%02d", m, s)
     }
 
+    /** Time spent watching: "1 h 5 min", "45 min", "under 1 min". */
+    fun watchTime(seconds: Long): String {
+        val minutes = seconds / 60
+        val h = minutes / 60
+        val m = minutes % 60
+        return when {
+            minutes < 1 -> xyz.jeng.jengtube.i18n.tr("under 1 min")
+            h == 0L -> xyz.jeng.jengtube.i18n.tr("%d min", m)
+            m == 0L -> xyz.jeng.jengtube.i18n.tr("%d h", h)
+            else -> xyz.jeng.jengtube.i18n.tr("%d h %d min", h, m)
+        }
+    }
+
     fun millis(ms: Long): String = duration(ms.coerceAtLeast(0) / 1000).ifEmpty { "0:00" }
 
     /** "Channel · 1.2M views · 3 days ago", skipping empty parts. */

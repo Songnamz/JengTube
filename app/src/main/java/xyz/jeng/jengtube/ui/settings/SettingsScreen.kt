@@ -163,7 +163,7 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> U
             SectionTitle(tr("Data"))
             ListItem(
                 headlineContent = { Text(tr("Back up to a file")) },
-                supportingContent = { Text(tr("Settings, watch history, searches, and blocked and hidden channels and videos")) },
+                supportingContent = { Text(tr("Settings, history, searches, blocked and hidden items, channel groups and watch time")) },
                 modifier = Modifier.clickable(enabled = !backupBusy) { exportLauncher.launch(xyz.jeng.jengtube.data.Backup.fileName()) },
             )
             ListItem(
@@ -200,8 +200,8 @@ fun SettingsScreen(onBack: () -> Unit, onErrorLog: () -> Unit, onHidden: () -> U
                     Text(
                         if (hidden.isEmpty) tr("Nothing blocked or hidden")
                         else tr(
-                            "%d blocked channel(s), %d channel(s) not recommended, %d video(s) not interested",
-                            hidden.blocked.size, hidden.notRecommended.size, hidden.videos.size,
+                            "%d blocked channel(s), %d channel(s) not recommended, %d video(s) not interested, %d hidden word(s)",
+                            hidden.blocked.size, hidden.notRecommended.size, hidden.videos.size, hidden.keywords.size,
                         )
                     )
                 },
@@ -489,15 +489,50 @@ fun HiddenScreen(onBack: () -> Unit) {
             }
         },
     ) { padding ->
-        if (hidden.isEmpty) {
-            MessageBox(
-                tr("Nothing blocked or hidden"),
-                tr("Use the ⋮ menu on a video to block its channel or mark it Not interested."),
-                modifier = Modifier.fillMaxSize().padding(padding),
-            )
-            return@Scaffold
-        }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { SectionTitle(tr("Hidden words")) }
+            item {
+                Text(
+                    tr("Videos with any of these words in the title are hidden everywhere: Home, Search, Subscriptions and Up next. Good for spoilers."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            item {
+                var word by remember { mutableStateOf("") }
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = word,
+                        onValueChange = { word = it },
+                        placeholder = { Text(tr("Add a word")) },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { filter.addKeyword(word); word = "" }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { filter.addKeyword(word); word = "" }, enabled = word.isNotBlank()) { Text(tr("Add")) }
+                }
+            }
+            items(hidden.keywords, key = { "k-$it" }) { k ->
+                ListItem(
+                    headlineContent = { Text(k) },
+                    trailingContent = { TextButton(onClick = { filter.removeKeyword(k) }) { Text(tr("Remove")) } },
+                )
+            }
+            if (hidden.videos.isEmpty() && hidden.notRecommended.isEmpty() && hidden.blocked.isEmpty()) {
+                item {
+                    Text(
+                        tr("Use the ⋮ menu on a video to block its channel or mark it Not interested."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
             if (hidden.blocked.isNotEmpty()) {
                 item { SectionTitle(tr("Blocked channels")) }
                 item {

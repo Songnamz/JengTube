@@ -33,6 +33,8 @@ class PlaybackMonitor(
     private val activePlayer: () -> Player,
     private val diagnostics: PlaybackDiagnostics,
     private val onWebStuck: () -> Unit,
+    /** Each second a video really plays (for watch-time stats). */
+    private val onPlayingSecond: (PlaybackUiState) -> Unit = {},
 ) {
     /** Seconds in a row that playback was meant to run but didn't. */
     private var stalledSeconds = 0
@@ -66,6 +68,7 @@ class PlaybackMonitor(
                 "app: mode=${audioManager.mode} web=${s.isWeb} playWhenReady=${p.playWhenReady} isPlaying=${p.isPlaying} state=${p.playbackState}"
             )
         }
+        if (s.hasVideo && !s.loading && p.isPlaying) onPlayingSecond(s)
         checkStall(s, p)
         checkWebStuck(s)
         if (nowInCall != inCall) onCallChanged(nowInCall, audioManager.mode)

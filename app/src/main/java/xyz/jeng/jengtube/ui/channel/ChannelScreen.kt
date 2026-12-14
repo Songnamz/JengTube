@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -207,6 +208,26 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onPlay: (VideoItem) -> Unit) 
                         ),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(40.dp),
                     ) { Text(if (subscribed) tr("Subscribed") else tr("Subscribe")) }
+                }
+                if (!container.account.isMyChannel(channel.id)) item {
+                    var groupSheet by remember { mutableStateOf(false) }
+                    val groups by container.channelGroups.groups.collectAsState()
+                    val inGroups = groups.filter { it.contains(channel.id) }.map { it.name }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { groupSheet = true },
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).height(40.dp),
+                    ) {
+                        Text(
+                            if (inGroups.isEmpty()) tr("Add to group") else tr("In groups: %s", inGroups.joinToString(", ")),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (groupSheet) {
+                        xyz.jeng.jengtube.ui.subscriptions.AddToGroupSheet(
+                            xyz.jeng.jengtube.data.GroupChannel(channel.id, channel.name, channel.avatarUrl),
+                        ) { groupSheet = false }
+                    }
                 }
                 if (channel.description.isNotBlank()) {
                     item {

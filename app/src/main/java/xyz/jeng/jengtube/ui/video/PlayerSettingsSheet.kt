@@ -35,8 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import xyz.jeng.jengtube.player.PlaybackController
 import xyz.jeng.jengtube.player.PlaybackUiState
+import xyz.jeng.jengtube.player.secondCaptionOptions
 
-private enum class Page { Main, Quality, Speed, Captions }
+private enum class Page { Main, Quality, Speed, Captions, SecondCaptions }
 
 private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
@@ -76,6 +77,18 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                         leadingContent = { Icon(Icons.Outlined.ClosedCaption, null) },
                         colors = itemColors,
                         modifier = Modifier.clickable(enabled = state.captions.isNotEmpty()) { page = Page.Captions },
+                    )
+                    ListItem(
+                        headlineContent = { Text(tr("Second captions")) },
+                        supportingContent = {
+                            Text(
+                                state.secondCaption?.label
+                                    ?: if (state.captions.isEmpty()) tr("Not available") else tr("Off: show two languages at once")
+                            )
+                        },
+                        leadingContent = { Icon(Icons.Outlined.ClosedCaption, null) },
+                        colors = itemColors,
+                        modifier = Modifier.clickable(enabled = state.captions.isNotEmpty()) { page = Page.SecondCaptions },
                     )
     }
                     ListItem(
@@ -120,6 +133,24 @@ fun PlayerSettingsSheet(controller: PlaybackController, state: PlaybackUiState, 
                     Choice(speedLabel(speed), speed == state.speed) {
                         controller.setSpeed(speed)
                         onDismiss()
+                    }
+                }
+                Page.SecondCaptions -> {
+                    Text(
+                        tr("Shown at the top of the picture, with the normal captions at the bottom. Translations are YouTube's own."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Choice(tr("Off"), state.secondCaption == null) {
+                        controller.selectSecondCaption(null)
+                        onDismiss()
+                    }
+                    state.secondCaptionOptions().forEach { option ->
+                        Choice(option.label, option == state.secondCaption) {
+                            controller.selectSecondCaption(option)
+                            onDismiss()
+                        }
                     }
                 }
                 Page.Captions -> {
