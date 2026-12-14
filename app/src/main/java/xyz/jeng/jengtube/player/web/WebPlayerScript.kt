@@ -150,8 +150,19 @@ video.video-stream, video.html5-main-video {
       return (new Error().stack || '').split('\n').slice(3, 9).map(function (l) { return l.trim().replace(/https?:\/\/[^ )]*\//g, ''); }).join(' < ').substring(0, 500);
     } catch (e) { return ''; }
   }
+  // YouTube's page keeps trying to pause (every 2 s on some videos): log the first one with where it
+  // came from, then only a count every 30 s, so the playback log isn't drowned out.
+  var blockedSince = 0;
   function blocked(what) {
-    if (Date.now() - lastBlockedLog > 2000) { lastBlockedLog = Date.now(); debug('blocked ' + what + ' by YouTube: ' + caller()); }
+    blockedSince++;
+    var now = Date.now();
+    if (lastBlockedLog === 0) {
+      lastBlockedLog = now; blockedSince = 0;
+      debug('blocked ' + what + ' by YouTube: ' + caller());
+    } else if (now - lastBlockedLog > 30000) {
+      debug('blocked ' + blockedSince + ' more pause attempt(s) by YouTube in ' + Math.round((now - lastBlockedLog) / 1000) + ' s');
+      lastBlockedLog = now; blockedSince = 0;
+    }
   }
   try {
     var realPause = HTMLMediaElement.prototype.pause;

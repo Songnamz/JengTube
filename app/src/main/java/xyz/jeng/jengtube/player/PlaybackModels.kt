@@ -89,6 +89,8 @@ data class PlaybackUiState(
     /** A second subtitle line shown at the top, e.g. Thai while the normal captions are English. */
     val secondCaption: SecondCaption? = null,
     val secondLines: List<xyz.jeng.jengtube.data.TranscriptLine> = emptyList(),
+    /** Why the second line isn't showing (e.g. YouTube limiting requests), shown briefly. */
+    val secondCaptionNote: String? = null,
 ) {
     val hasVideo get() = url != null
     val isWeb get() = mode == PlayerMode.WEB

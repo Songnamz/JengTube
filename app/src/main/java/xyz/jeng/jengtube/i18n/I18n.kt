@@ -485,5 +485,7 @@ private val TH: Map<String, String> = mapOf(
     "Daily limit" to "จำกัดเวลาต่อวัน",
     "Get one reminder the day you reach it. Nothing is blocked." to "จะเตือนหนึ่งครั้งเมื่อครบเวลา ไม่มีการบล็อกอะไร",
     "Today: %s" to "วันนี้: %s",
+    "YouTube is limiting caption requests right now. Try again in a few minutes." to
+        "ตอนนี้ YouTube จำกัดการขอคำบรรยาย ลองใหม่อีกครั้งในอีกไม่กี่นาที",
     "Settings, history, searches, blocked and hidden items, channel groups and watch time" to "การตั้งค่า ประวัติ การค้นหา รายการที่บล็อกและซ่อน กลุ่มช่อง และเวลาที่ดู",
 )

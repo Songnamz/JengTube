@@ -30,17 +30,45 @@ object Transcripts {
         return base + sep + "fmt=srv1" + (translateTo?.let { "&tlang=$it" } ?: "")
     }
 
+    /**
+     * YouTube answered "too many requests" (HTTP 429), which it does often for translated captions.
+     * Nothing the app can fix: shown as a note, not reported as an error.
+     */
+    class RateLimited : Exception(xyz.jeng.jengtube.i18n.tr("YouTube is limiting caption requests right now. Try again in a few minutes."))
+
+    /** After a 429, no caption requests until then: asking again only makes YouTube stricter. */
+    @Volatile private var coolDownUntil = 0L
+
     suspend fun load(url: String): List<TranscriptLine> {
         synchronized(cache) { cache[url] }?.let { return it }
-        val lines = withContext(Dispatchers.IO) {
-            val request = okhttp3.Request.Builder().url(url).header("User-Agent", DownloaderImpl.USER_AGENT).build()
-            DownloaderImpl.getInstance().client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("Captions: HTTP ${response.code}")
-                parse(response.body.string())
-            }
-        }
+        if (System.currentTimeMillis() < coolDownUntil) throw RateLimited()
+        val lines = withContext(Dispatchers.IO) { fetchWithRetry(url) }
         if (lines.isNotEmpty()) synchronized(cache) { cache[url] = lines }
         return lines
+    }
+
+    private const val COOL_DOWN_MS = 10 * 60 * 1000L
+
+    /** One more try after a pause on a 429, then leave YouTube alone for [COOL_DOWN_MS]. */
+    private suspend fun fetchWithRetry(url: String): List<TranscriptLine> {
+        repeat(2) { attempt ->
+            fetch(url)?.let { return it }
+            if (attempt == 0) kotlinx.coroutines.delay(2_500)
+        }
+        coolDownUntil = System.currentTimeMillis() + COOL_DOWN_MS
+        throw RateLimited()
+    }
+
+    /** The lines, or null when YouTube said 429. */
+    private fun fetch(url: String): List<TranscriptLine>? {
+        val request = okhttp3.Request.Builder().url(url).header("User-Agent", DownloaderImpl.USER_AGENT).build()
+        return DownloaderImpl.getInstance().client.newCall(request).execute().use { response ->
+            when {
+                response.isSuccessful -> parse(response.body.string())
+                response.code == 429 -> null
+                else -> error("Captions: HTTP ${response.code}")
+            }
+        }
     }
 
     private fun parse(xml: String): List<TranscriptLine> {

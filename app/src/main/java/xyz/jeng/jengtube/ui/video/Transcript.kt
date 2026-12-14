@@ -58,7 +58,22 @@ import xyz.jeng.jengtube.ui.theme.JengRed
 @Composable
 fun SecondCaptionOverlay(controller: PlaybackController, state: PlaybackUiState, modifier: Modifier = Modifier) {
     val lines = state.secondLines
-    if (state.secondCaption == null || lines.isEmpty()) return
+    if (state.secondCaption == null) return
+    if (lines.isEmpty()) {
+        state.secondCaptionNote?.let { note ->
+            Text(
+                note,
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = modifier
+                    .padding(horizontal = 24.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        return
+    }
     var text by remember(lines) { mutableStateOf<String?>(null) }
     LaunchedEffect(lines) {
         while (true) {

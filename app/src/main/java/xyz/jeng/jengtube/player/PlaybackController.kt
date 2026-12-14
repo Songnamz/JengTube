@@ -423,14 +423,30 @@ class PlaybackController(
         }
     }
 
-    /** If the native player hasn't started after 8 s, switch to the web player for this play. */
+    /**
+     * If the native player hasn't started after 8 s, switch to the web player for this play. On a slow
+     * connection that is still receiving the video, wait up to 16 s instead: switching then only
+     * started over in the web player (#22).
+     */
     private fun startWatchdog(videoId: String?) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             delay(8_000)
-            val s = _state.value
-            if (!s.isWeb && s.videoId == videoId && !player.isPlaying && player.playbackState != Player.STATE_READY) {
-                fallbackToWeb(reason = "The native player didn't start within 8 seconds", remember = false)
+            fun stillStuck(): Boolean {
+                val s = _state.value
+                return !s.isWeb && s.videoId == videoId && !player.isPlaying && player.playbackState != Player.STATE_READY
+            }
+            if (!stillStuck()) return@launch
+            val bufferedAt8 = player.bufferedPosition
+            delay(1_000)
+            val receiving = player.bufferedPosition > bufferedAt8
+            if (receiving) {
+                diag("native player still loading after 9 s but receiving data: waiting a little longer")
+                delay(7_000)
+            }
+            if (stillStuck()) {
+                val seconds = if (receiving) 16 else 9
+                fallbackToWeb(reason = "The native player didn't start within $seconds seconds", remember = false)
             }
         }
     }
@@ -555,6 +571,9 @@ class PlaybackController(
     /** Fetches the next video's streams while this one plays, so autoplay and "next" start at once. */
     private fun prefetchUpNext() {
         prefetchJob?.cancel()
+        // Only when it will really play next (autoplay or the queue): every fetch is a request to
+        // YouTube, and too many of them get the phone's address refused (HTTP 403/429).
+        if (!autoplay && _state.value.queue.isEmpty()) return
         val next = _state.value.upNext ?: return
         prefetchJob = scope.launch {
             delay(4_000) // let the current video get going first
@@ -742,7 +761,7 @@ class PlaybackController(
 
     private fun showSecondCaption(option: SecondCaption?) {
         secondJob?.cancel()
-        _state.update { it.copy(secondCaption = option, secondLines = emptyList()) }
+        _state.update { it.copy(secondCaption = option, secondLines = emptyList(), secondCaptionNote = null) }
         if (option == null) return
         val videoId = _state.value.videoId
         secondJob = scope.launch {
@@ -753,6 +772,11 @@ class PlaybackController(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: xyz.jeng.jengtube.data.Transcripts.RateLimited) {
+                // YouTube's limit, not a bug: say so on the picture for a moment, no error report.
+                if (_state.value.secondCaption == option) _state.update { it.copy(secondCaptionNote = e.message) }
+                delay(6_000)
+                if (_state.value.secondCaption == option) _state.update { it.copy(secondCaptionNote = null) }
             } catch (e: Throwable) {
                 logError("second-captions", e, rootMessage(e))
             }
