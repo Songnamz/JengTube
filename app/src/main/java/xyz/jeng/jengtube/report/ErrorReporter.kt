@@ -99,7 +99,7 @@ class ErrorReporter(
 
     /**
      * Errors the app can't do anything about stay in the Error log on the phone but aren't sent:
-     * no internet (#15, #16, #19) and YouTube's "confirm you're not a bot" check, which the web
+     * no internet (#15, #16, #19, #27, #28, #29), a slow connection (#31) and YouTube's "confirm you're not a bot" check, which the web
      * player already works around (#18).
      */
     private fun worthReporting(entry: ErrorLogEntry): Boolean {
@@ -149,6 +149,8 @@ class ErrorReporter(
         private const val DAILY_LIMIT = 30
         private val NOT_WORTH_REPORTING = listOf(
             "java.net.UnknownHostException",
+            "java.net.SocketTimeoutException",
+            "java.net.ConnectException",
             "SignInConfirmNotBotException",
         )
 

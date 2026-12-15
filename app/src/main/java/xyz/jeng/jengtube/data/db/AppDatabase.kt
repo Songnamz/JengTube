@@ -210,8 +210,19 @@ data class FallbackVideo(
 
 @Dao
 interface FallbackVideoDao {
-    @Query("SELECT EXISTS(SELECT 1 FROM fallback_videos WHERE videoId = :videoId)")
-    suspend fun contains(videoId: String): Boolean
+    /**
+     * Whether this video goes straight to the web player. An HTTP 403 is often temporary, so those
+     * saved before [retry403Before] no longer count and the normal player is tried again.
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM fallback_videos WHERE videoId = :videoId " +
+            "AND (addedAt >= :retry403Before OR IFNULL(reason, '') NOT LIKE '%Response code: 403%'))"
+    )
+    suspend fun contains(videoId: String, retry403Before: Long): Boolean
+
+    /** Videos older versions saved only because the phone was offline at that moment. */
+    @Query("DELETE FROM fallback_videos WHERE reason LIKE '%Unable to resolve host%' OR reason LIKE 'Failed to connect%' OR reason = 'timeout'")
+    suspend fun forgetConnectionProblems()
 
     @Query("SELECT COUNT(*) FROM fallback_videos")
     fun count(): Flow<Int>

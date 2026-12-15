@@ -74,6 +74,8 @@ private val TH: Map<String, String> = mapOf(
     "Cancel" to "ยกเลิก",
     "Close" to "ปิด",
     "Retry" to "ลองอีกครั้ง",
+    "Can't reach YouTube. Trying again when the connection is back." to "เชื่อมต่อ YouTube ไม่ได้ จะลองใหม่เมื่อเชื่อมต่ออินเทอร์เน็ตได้อีกครั้ง",
+    "Can't reach YouTube. Check your internet connection." to "เชื่อมต่อ YouTube ไม่ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต",
     "Try again" to "ลองอีกครั้ง",
     "Delete" to "ลบ",
     "Remove" to "นำออก",

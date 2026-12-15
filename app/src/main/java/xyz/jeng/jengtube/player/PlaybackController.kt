@@ -6,10 +6,12 @@ import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.CancellationException
@@ -36,9 +38,28 @@ import xyz.jeng.jengtube.data.db.WatchHistoryDao
 import xyz.jeng.jengtube.data.settings.SettingsRepository
 import xyz.jeng.jengtube.data.videoIdOf
 import xyz.jeng.jengtube.download.Downloads
+import xyz.jeng.jengtube.i18n.tr
 import xyz.jeng.jengtube.player.web.WebPlayer
 import xyz.jeng.jengtube.sponsor.SkipSegment
 import xyz.jeng.jengtube.sponsor.SponsorBlock
+
+/** After a failed connection, wait this long before each new try (while the phone says it's online). */
+private val RETRY_DELAYS_MS = longArrayOf(2_000, 4_000, 8_000, 15_000, 30_000)
+
+/** Stop waiting for the connection to come back after this long. */
+private const val OFFLINE_WAIT_MS = 30 * 60_000L
+
+/** Fresh stream links in a row after HTTP 403s, before using the web player. */
+private const val MAX_LINK_REFRESHES = 2
+
+/** Links that worked this long count as good: a 403 after that starts the count again. */
+private const val LINKS_WORKED_MS = 2 * 60_000L
+
+/** A video YouTube refused with a 403 goes straight to the web player for this long. */
+private const val REMEMBER_403_MS = 24 * 3600_000L
+
+/** Keeps the phone awake while the next video loads with the screen off. */
+private const val LOADING_WAKE_MS = 60_000L
 
 /**
  * Owns the app-wide players and everything about the current video. Lives as long as the
@@ -76,8 +97,19 @@ class PlaybackController(
 
     /** Recoveries tried for the current video's stuck web player (see [recoverStuckWeb]). */
     private var webRecoveries = 0
-    /** The video whose native stream links were already refreshed once after a 403. */
-    private var nativeRefreshedFor: String? = null
+    /** Fresh stream links fetched in a row after 403s for the current video, and when the last were. */
+    private var linkRefreshes = 0
+    private var linksRefreshedAt = 0L
+
+    private val network = NetworkStatus(context)
+    /** Failed connections in a row for the current video, while the phone was online. */
+    private var networkRetries = 0
+    private var webNetworkJob: Job? = null
+    private val loadingWakeLock by lazy {
+        (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "JengTube:loading")
+            .apply { setReferenceCounted(false) }
+    }
 
     private var loadJob: Job? = null
     private var watchdogJob: Job? = null
@@ -104,6 +136,7 @@ class PlaybackController(
             }
         }
         sponsor.start()
+        scope.launch { fallbacks.forgetConnectionProblems() }
     }
 
     val player: ExoPlayer by lazy { createPlayer() }
@@ -167,7 +200,10 @@ class PlaybackController(
             override fun onPlayerError(error: PlaybackException) = onNativeError(error)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) watchdogJob?.cancel()
+                if (isPlaying) {
+                    watchdogJob?.cancel()
+                    networkRetries = 0
+                }
                 if (!isPlaying) savePosition()
             }
 
@@ -200,27 +236,111 @@ class PlaybackController(
         val message = "${error.errorCodeName}: ${rootMessage(error)}"
         val s = _state.value
         if (s.isWeb) return
-        // A 403 usually means the stream links went stale (they expire, or YouTube stops accepting
-        // them mid-video). Fetch fresh links once and carry on where it stopped before giving up on
-        // the native player for this video.
-        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !s.offline &&
-            s.videoId != null && s.url != null && nativeRefreshedFor != s.videoId
-        ) {
-            nativeRefreshedFor = s.videoId
-            diag("native player got $message: fetching fresh stream links")
+        val position = player.currentPosition
+        if (!s.offline && s.videoId != null && s.url != null && isConnectionProblem(error)) {
             savePosition()
-            loadJob?.cancel()
-            _state.update { it.copy(loading = true, error = null) }
-            loadJob = scope.launch { loadNative(s.url, s.videoId, fresh = true) }
+            retryWhenOnline(s.url, s.videoId, position, error)
             return
         }
-        logError("playback", error, message)
+        // A 403 usually means the stream links went stale (they expire, or YouTube stops accepting
+        // them mid-video). Fetch fresh links and carry on where it stopped; if those are refused too,
+        // try once more after a short pause before giving up on the native player (#32).
+        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && !s.offline &&
+            s.videoId != null && s.url != null
+        ) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - linksRefreshedAt > LINKS_WORKED_MS) linkRefreshes = 0
+            if (linkRefreshes < MAX_LINK_REFRESHES) {
+                linkRefreshes++
+                linksRefreshedAt = now
+                diag("native player got $message: fetching fresh stream links ($linkRefreshes of $MAX_LINK_REFRESHES)")
+                savePosition()
+                holdSession(s.videoId, s.toMetadata(), nativeSessionPlayer.wantsToPlay)
+                loadJob?.cancel()
+                _state.update { it.copy(loading = true, error = null) }
+                val pause = if (linkRefreshes > 1) 3_000L else 0L
+                loadJob = scope.launch {
+                    delay(pause)
+                    loadNative(s.url, s.videoId, fresh = true, startMs = position)
+                }
+                return
+            }
+        }
+        logError("playback", error, message, details = refusedRequest(error, position))
         when {
             s.offline -> _state.update { it.copy(error = "The downloaded file couldn't play: $message", loading = false) }
             // Remember videos YouTube refuses to serve us (HTTP 403 etc.).
             s.videoId != null -> fallbackToWeb(reason = message, remember = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
             else -> _state.update { it.copy(error = message, loading = false) }
         }
+    }
+
+    /** Which request the server refused, for the error report (no address or signature in it). */
+    private fun refusedRequest(error: Throwable, positionMs: Long): String {
+        val refused = generateSequence(error) { it.cause }.take(10)
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull() ?: return ""
+        val uri = refused.dataSpec.uri
+        fun param(name: String) = runCatching { uri.getQueryParameter(name) }.getOrNull() ?: "?"
+        val minutesLeft = param("expire").toLongOrNull()?.let { (it - System.currentTimeMillis() / 1000) / 60 }
+        return "\nRefused request: client=${param("c")} itag=${param("itag")} links expire in ${minutesLeft ?: "?"} min, " +
+            "position=${positionMs / 1000} s, fresh links fetched=$linkRefreshes, quality=${_state.value.selectedQuality?.label}\n"
+    }
+
+    /**
+     * The connection failed, which says nothing about this video: wait for it to come back and carry
+     * on from [startMs]. The web player needs the same connection, so switching to it only got stuck
+     * there, and the video was remembered as "web player only" for no reason (#28, #30).
+     */
+    private fun retryWhenOnline(url: String, videoId: String, startMs: Long?, error: Throwable) {
+        watchdogJob?.cancel()
+        loadJob?.cancel()
+        val online = network.isUsable
+        diag("no connection (online=$online, failures=$networkRetries): ${rootMessage(error)}")
+        if (online && networkRetries >= RETRY_DELAYS_MS.size) {
+            giveUpOnConnection(error)
+            return
+        }
+        val pause = RETRY_DELAYS_MS[networkRetries.coerceAtMost(RETRY_DELAYS_MS.size - 1)]
+        if (online) networkRetries++
+        holdSession(videoId, _state.value.toMetadata(), nativeSessionPlayer.wantsToPlay)
+        player.stop()
+        // A single hiccup just keeps loading; anything longer says what it's waiting for.
+        val note = if (online && networkRetries < 2) null else tr("Can't reach YouTube. Trying again when the connection is back.")
+        _state.update { it.copy(loading = note == null, error = note) }
+        loadJob = scope.launch {
+            if (!network.awaitUsable(OFFLINE_WAIT_MS)) {
+                giveUpOnConnection(error)
+                return@launch
+            }
+            delay(pause)
+            _state.update { it.copy(loading = true, error = null) }
+            loadNative(url, videoId, startMs = startMs)
+        }
+    }
+
+    private fun giveUpOnConnection(error: Throwable) {
+        logError("connection", error, rootMessage(error))
+        player.stop()
+        _state.update { it.copy(loading = false, error = tr("Can't reach YouTube. Check your internet connection.")) }
+        releaseHold()
+    }
+
+    /**
+     * Keeps the notification and the foreground service while the player is empty (see
+     * [QueuePlayer.hold]). Call it before emptying a player; [releaseHold] once the next one has a video.
+     */
+    private fun holdSession(videoId: String?, metadata: MediaMetadata, playing: Boolean = true) {
+        nativeSessionPlayer.hold(
+            MediaItem.Builder().setMediaId(videoId.orEmpty()).setMediaMetadata(metadata).build(),
+            playing,
+        )
+        session?.let { if (it.player !== nativeSessionPlayer) it.player = nativeSessionPlayer }
+        loadingWakeLock.acquire(LOADING_WAKE_MS)
+    }
+
+    private fun releaseHold() {
+        nativeSessionPlayer.releaseHold()
+        if (loadingWakeLock.isHeld) loadingWakeLock.release()
     }
 
     /** Called by [PlaybackService]: the session follows whichever engine is active. */
@@ -258,6 +378,19 @@ class PlaybackController(
     private fun recoverStuckWeb() {
         val s = _state.value
         val videoId = s.videoId ?: return
+        if (webNetworkJob?.isActive == true) return
+        if (!network.isUsable) {
+            // Reloading can't help without a connection: do it when that's back.
+            diag("web player waiting for the connection")
+            webNetworkJob = scope.launch {
+                if (!network.awaitUsable(OFFLINE_WAIT_MS)) return@launch
+                val now = _state.value
+                if (now.isWeb && now.videoId == videoId && web.player.playbackState == Player.STATE_BUFFERING) {
+                    web.load(videoId, web.player.currentPosition / 1000, now.toMetadata())
+                }
+            }
+            return
+        }
         diagnostics.markProblem()
         webRecoveries++
         when (webRecoveries) {
@@ -290,10 +423,13 @@ class PlaybackController(
         savePosition()
         if (rememberCurrent) current.asVideoItem()?.let(history::push)
         videoId?.let(history::markPlayed)
+        // Before the players are emptied, so the service stays in the foreground.
+        holdSession(videoId, PlaybackUiState(url = url, preview = preview).toMetadata())
         resetEngines()
         webRecoveries = 0
         monitor?.resetWebStuck()
-        nativeRefreshedFor = null
+        linkRefreshes = 0
+        networkRetries = 0
         positions.linkStartMs = startTimeOf(url)
         _state.value = PlaybackUiState(
             url = url,
@@ -322,7 +458,7 @@ class PlaybackController(
             val local = videoId?.let { downloads.localUri(it, preferAudio) }
             if (local != null) {
                 loadOffline(local, videoId!!, url)
-            } else if (videoId != null && fallbacks.contains(videoId)) {
+            } else if (videoId != null && fallbacks.contains(videoId, System.currentTimeMillis() - REMEMBER_403_MS)) {
                 startWeb(reason = null)
             } else {
                 loadNative(url, videoId, fresh)
@@ -359,7 +495,8 @@ class PlaybackController(
             .build()
         player.setMediaItem(item, resumeAt)
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = nativeSessionPlayer.wantsToPlay
+        releaseHold()
         player.playbackParameters = PlaybackParameters(_state.value.speed)
         _state.update { it.copy(loading = false) }
         positions.record(_state.value, videoId, url, resumeAt)
@@ -377,7 +514,8 @@ class PlaybackController(
         }
     }
 
-    private suspend fun loadNative(url: String, videoId: String?, fresh: Boolean = false) {
+    /** [startMs]: carry on from here (after an error) instead of the saved position. */
+    private suspend fun loadNative(url: String, videoId: String?, fresh: Boolean = false, startMs: Long? = null) {
         try {
             val info = repo.streamInfo(url, fresh)
             currentInfo = info
@@ -394,7 +532,8 @@ class PlaybackController(
             }
             updateUpNext()
 
-            val resumeAt = positions.startAt(videoId, details.durationSeconds, details.isLive)
+            val resumeAt = startMs?.takeIf { !details.isLive }
+                ?: positions.startAt(videoId, details.durationSeconds, details.isLive)
             // Only the caption track in use: each one is a separate download that the video would wait
             // for. One you pick later is added then (see selectCaption).
             captionInSource = caption
@@ -403,7 +542,8 @@ class PlaybackController(
             }
             player.setMediaSource(source, resumeAt)
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = nativeSessionPlayer.wantsToPlay
+            releaseHold()
             player.playbackParameters = PlaybackParameters(_state.value.speed)
             applyCaption(caption)
             _state.update { it.copy(loading = false) }
@@ -413,12 +553,17 @@ class PlaybackController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (videoId != null && isConnectionProblem(e)) {
+                retryWhenOnline(url, videoId, startMs, e)
+                return
+            }
             val message = rootMessage(e)
             logError("extraction", e, message)
             if (videoId != null) {
                 fallbackToWeb(reason = message, remember = true)
             } else {
                 _state.update { it.copy(loading = false, error = message) }
+                releaseHold()
             }
         }
     }
@@ -444,7 +589,10 @@ class PlaybackController(
                 diag("native player still loading after 9 s but receiving data: waiting a little longer")
                 delay(7_000)
             }
-            if (stillStuck()) {
+            val url = _state.value.url
+            if (stillStuck() && !network.isUsable && videoId != null && url != null) {
+                retryWhenOnline(url, videoId, player.currentPosition, java.net.SocketException("offline while loading"))
+            } else if (stillStuck()) {
                 val seconds = if (receiving) 16 else 9
                 fallbackToWeb(reason = "The native player didn't start within $seconds seconds", remember = false)
             }
@@ -457,7 +605,8 @@ class PlaybackController(
     fun fallbackToWeb(reason: String?, remember: Boolean) {
         val videoId = _state.value.videoId ?: return
         if (_state.value.isWeb) return
-        if (remember) scope.launch { fallbacks.add(FallbackVideo(videoId, System.currentTimeMillis(), reason)) }
+        loadJob?.cancel() // e.g. still waiting for the connection
+        if (remember && networkRetries == 0) scope.launch { fallbacks.add(FallbackVideo(videoId, System.currentTimeMillis(), reason)) }
         scope.launch { if (_state.value.videoId == videoId) startWeb(reason) }
     }
 
@@ -465,16 +614,21 @@ class PlaybackController(
         val s = _state.value
         val videoId = s.videoId ?: return
         watchdogJob?.cancel()
+        val nativePosition = if (player.playbackState == Player.STATE_READY) player.currentPosition else 0L
+        val resumeAt = nativePosition.takeIf { it > 0 } ?: positions.startAt(videoId, s.durationSeconds, false)
+        // Something else started while the position was read.
+        if (_state.value.videoId != videoId || _state.value.isWeb) return
         diag("switched to the web player: ${reason ?: "this video plays on the web player (remembered)"}")
         monitor?.resetWebStuck()
-        val nativePosition = if (player.playbackState == Player.STATE_READY) player.currentPosition else 0L
+        // The session moves from one player to the other without ever being empty.
+        holdSession(videoId, s.toMetadata())
         player.stop()
         player.clearMediaItems()
         _state.update { it.copy(mode = PlayerMode.WEB, webReason = reason, error = null, loading = false) }
-        syncSessionPlayer()
-
-        val resumeAt = nativePosition.takeIf { it > 0 } ?: positions.startAt(videoId, s.durationSeconds, false)
         web.load(videoId, resumeAt / 1000, _state.value.toMetadata())
+        syncSessionPlayer()
+        // Not the wake lock: the page still has to load (it runs out by itself).
+        nativeSessionPlayer.releaseHold()
         web.player.playbackParameters = PlaybackParameters(_state.value.speed)
         if (_state.value.details == null) loadWebDetails(videoId, s.url)
         positions.record(_state.value, videoId, s.url ?: return, resumeAt)
@@ -486,6 +640,7 @@ class PlaybackController(
         val url = s.url ?: return
         val videoId = s.videoId
         loadJob?.cancel()
+        holdSession(videoId, s.toMetadata())
         web.stop()
         diag("back to the native player")
         _state.update { it.copy(mode = PlayerMode.NATIVE, webReason = null, loading = true, error = null) }
@@ -816,6 +971,7 @@ class PlaybackController(
         savePosition()
         resetEngines()
         _state.value = PlaybackUiState()
+        releaseHold()
         syncSessionPlayer()
         context.stopService(Intent(context, PlaybackService::class.java))
     }
@@ -823,6 +979,7 @@ class PlaybackController(
     private fun resetEngines() {
         loadJob?.cancel()
         watchdogJob?.cancel()
+        webNetworkJob?.cancel()
         player.stop()
         player.clearMediaItems()
         if (_state.value.isWeb) web.stop()
@@ -830,6 +987,8 @@ class PlaybackController(
     }
 
     fun savePosition(finished: Boolean = false) {
+        // After an error the player may be empty: its position (0) would replace the saved one.
+        if (_state.value.error != null) return
         positions.save(_state.value, activePlayer, finished)
         watchTime.save()
     }
@@ -845,7 +1004,7 @@ class PlaybackController(
         }
     }
 
-    private fun logError(stage: String, error: Throwable, message: String) {
+    private fun logError(stage: String, error: Throwable, message: String, details: String = "") {
         val url = _state.value.url
         scope.launch {
             errorLog.insert(
@@ -854,7 +1013,7 @@ class PlaybackController(
                     videoUrl = url,
                     stage = stage,
                     message = message,
-                    stackTrace = error.stackTraceToString(),
+                    stackTrace = error.stackTraceToString() + details,
                 )
             )
         }
