@@ -32,6 +32,14 @@ class WebDetailsLoader(
         }
     }
 
+    private suspend fun isLiveNow(videoId: String): Boolean = try {
+        repo.liveChatToken(videoId) != null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
     private suspend fun fromMix(videoId: String, preview: VideoItem?, pageTitle: suspend () -> String?): VideoDetails {
         val mix = try {
             repo.mix(videoId)
@@ -69,7 +77,8 @@ class WebDetailsLoader(
             description = "",
             thumbnailUrl = self?.thumbnailUrl ?: preview?.thumbnailUrl,
             durationSeconds = self?.durationSeconds ?: preview?.durationSeconds ?: 0,
-            isLive = false,
+            // Live streams show their chat instead of comments. Opened from a link, only YouTube knows.
+            isLive = preview?.isLive ?: isLiveNow(videoId),
             related = related,
         )
     }

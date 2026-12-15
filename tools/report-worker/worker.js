@@ -9,6 +9,9 @@
  *   REPO          plain text  e.g. "Songnamz/JengTube"
  *   GITHUB_TOKEN  secret      fine-grained token: only that repo, Issues = Read and write
  *
+ * Only the newest release is listened to: reports from older versions are answered "ok" (so the
+ * app doesn't keep retrying) and dropped, because their problems may be fixed already.
+ *
  * The token never leaves Cloudflare; the app contains no secret.
  */
 
@@ -33,6 +36,10 @@ export default {
     if (typeof r !== "object" || typeof r.stage !== "string" || typeof r.message !== "string") {
       return text("Bad report", 400);
     }
+
+    const latest = await latestVersion(env.REPO);
+    const version = Number(r.versionCode) || 0;
+    if (version < latest) return json({ ok: true, ignored: `version ${version} is older than ${latest}` });
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!(await allow(`ip:${ip}`, PER_IP_PER_HOUR, 3600))) return text("Slow down", 429);
@@ -63,6 +70,25 @@ export default {
     }
   },
 };
+
+// ---------- Versions ----------
+
+/** Used when GitHub can't be asked. Versions before this one are always ignored. */
+const OLDEST_ACCEPTED = 91;
+
+/** The newest release's versionCode, from the file the app's updater reads (kept for 5 minutes). */
+async function latestVersion(repo) {
+  try {
+    const res = await fetch(`https://github.com/${repo}/releases/latest/download/update.json`, {
+      headers: { "User-Agent": "jengtube-report-worker" },
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "300-599": 0 } },
+    });
+    if (!res.ok) return OLDEST_ACCEPTED;
+    return Math.max(OLDEST_ACCEPTED, Number((await res.json()).versionCode) || 0);
+  } catch {
+    return OLDEST_ACCEPTED;
+  }
+}
 
 // ---------- GitHub ----------
 

@@ -464,6 +464,10 @@ private fun VideoDetailsList(
         if (comments != null && !details.isLive) {
             item { CommentsPreview(comments) { commentsSheet = true } }
         }
+        val chatUrl = state.url
+        if (chatUrl != null && details.isLive) {
+            item(key = "live-chat") { LiveChatPanel(chatUrl) }
+        }
       }
         if (details == null || !showSide) {
             item { Spacer(Modifier.navigationBarsPadding()) }

@@ -51,9 +51,13 @@ class ErrorReporter(
     fun start() {
         scope.launch {
             importCrash()
-            if (!prefs.contains("last_sent")) {
-                // First run with reporting: also send what happened in the last 3 days.
-                prefs.edit().putLong("last_sent", System.currentTimeMillis() - 3 * 24 * 3600_000L).apply()
+            if (prefs.getInt("version", 0) != BuildConfig.VERSION_CODE) {
+                // First run of this version: what's in the log happened in an older one and may be
+                // fixed already. It used to be sent as if this version had done it (#34-#38).
+                prefs.edit()
+                    .putInt("version", BuildConfig.VERSION_CODE)
+                    .putLong("last_sent", System.currentTimeMillis())
+                    .apply()
             }
             val enabled = settings.settings.map { it.sendErrorReports }.distinctUntilChanged()
             combine(dao.all(), enabled) { entries, on -> entries to on }.collectLatest { (entries, on) ->

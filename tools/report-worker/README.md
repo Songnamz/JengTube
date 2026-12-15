@@ -4,6 +4,9 @@ Receives error reports from the app (`report/ErrorReporter.kt`) at
 `https://jengtube.songnam.xyz/api/report` and files them as GitHub issues. Repeats of the same
 error are added to the same issue as comments, and the title shows the count (`· ×5`).
 
+Only reports from the newest release are filed. Older versions get an "ok" answer and their reports
+are dropped, since those problems may be fixed already.
+
 Runs on the Cloudflare Workers free plan (100,000 requests a day). The GitHub token is a Worker
 secret and is never in the app.
 
@@ -24,7 +27,7 @@ secret and is never in the app.
 ## Test
 
 ```
-curl -X POST https://jengtube.songnam.xyz/api/report -H "X-JengTube-Report: 1" -H "Content-Type: application/json" -d "{\"stage\":\"test\",\"message\":\"Hello from curl\",\"appVersion\":\"test\"}"
+curl -X POST https://jengtube.songnam.xyz/api/report -H "X-JengTube-Report: 1" -H "Content-Type: application/json" -d "{\"stage\":\"test\",\"message\":\"Hello from curl\",\"appVersion\":\"test\",\"versionCode\":999999}"
 ```
 
 It should answer `{"ok":true,"issue":1}` and the issue appears in the repo's Issues tab.

@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.Description
@@ -53,6 +54,9 @@ class YoutubeRepository {
 
         /** How long a video's fetched streams are reused. YouTube's links last about 6 hours. */
         private const val STREAM_INFO_TTL_MS = 60 * 60 * 1000L
+
+        /** How NewPipeExtractor marks a page of live chat. */
+        private const val LIVE_CHAT_PAGE = "live_chat"
 
         /** Search used when a chart list is empty or unavailable in this country. */
         private val KIOSK_SEARCH = mapOf(
@@ -325,6 +329,37 @@ class YoutubeRepository {
     suspend fun moreComments(videoUrl: String, page: Page): CommentsPage = withContext(Dispatchers.IO) {
         val more = CommentsInfo.getMoreItems(service, videoUrl, page)
         CommentsPage(more.items.map { it.toComment() }, more.nextPage)
+    }
+
+    /**
+     * Where a live stream's chat starts: pass it to [moreComments], then each answer's next page.
+     * Null when the stream has no chat. [retry]: ask YouTube again rather than use the saved details.
+     */
+    suspend fun liveChatStart(videoUrl: String, retry: Boolean = false): Page? {
+        val saved = if (retry) null else try {
+            streamInfo(videoUrl).liveChatContinuation
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Plays on the web player only: the chat can still be found below.
+        }
+        val token = saved ?: videoIdOf(videoUrl)?.let { liveChatToken(it) } ?: return null
+        return Page(LIVE_CHAT_PAGE, token)
+    }
+
+    /** The chat of a stream that is live right now (null for normal videos and past streams). */
+    suspend fun liveChatToken(videoId: String): String? = withContext(Dispatchers.IO) {
+        val localization = org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization()
+        val country = org.schabi.newpipe.extractor.NewPipe.getPreferredContentCountry()
+        val body = com.grack.nanojson.JsonWriter.string(
+            YoutubeParsingHelper.prepareDesktopJsonBuilder(localization, country).value("videoId", videoId).done()
+        ).toByteArray(Charsets.UTF_8)
+        val chat = YoutubeParsingHelper.getJsonPostResponse("next", body, localization)
+            .getObject("contents").getObject("twoColumnWatchNextResults")
+            .getObject("conversationBar").getObject("liveChatRenderer")
+        if (chat.getBoolean("isReplay", false)) return@withContext null
+        chat.getArray("continuations").getObject(0)
+            .getObject("reloadContinuationData").getString("continuation")
     }
 
     private fun CommentsInfoItem.toComment() = CommentItem(
