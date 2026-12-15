@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package xyz.jeng.jengtube.ui.video
 
 import xyz.jeng.jengtube.i18n.tr
@@ -19,9 +21,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
@@ -38,11 +42,11 @@ import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -383,30 +387,30 @@ private fun ControlsLayer(
                 }
             }
             if (progress.duration > 0) {
-                val sliderColors = SliderDefaults.colors(
-                    thumbColor = JengRed,
-                    activeTrackColor = JengRed,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                )
-                Box(Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp)) {
+                val fraction = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f)
+                // Thin line and small dot like YouTube's; the 32 dp track slot keeps it easy to grab.
                 Slider(
-                    value = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f),
+                    value = fraction,
                     onValueChange = { dragging = it; onInteract() },
                     onValueChangeFinished = {
                         dragging?.let { player.seekTo((it * progress.duration).toLong()) }
                         dragging = null
                     },
-                    colors = sliderColors,
-                    modifier = Modifier.fillMaxWidth(),
+                    thumb = {
+                        // Fixed outer size, so the track doesn't move when the dot grows.
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(if (dragging != null) 18.dp else 12.dp).background(JengRed, CircleShape))
+                        }
+                    },
+                    track = {
+                        Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.fillMaxWidth().height(SeekTrackHeight).background(Color.White.copy(alpha = 0.3f)))
+                            Box(Modifier.fillMaxWidth(fraction).height(SeekTrackHeight).background(JengRed))
+                            SeekMarks(state.segments, state.details?.chapters.orEmpty(), progress.duration)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = if (fullscreen) 12.dp else 0.dp),
                 )
-                // Marks over the track (the thumb is 4 dp wide, so the track starts 2 dp in).
-                SeekMarks(
-                    state.segments,
-                    state.details?.chapters.orEmpty(),
-                    progress.duration,
-                    Modifier.align(Alignment.Center).padding(horizontal = 2.dp),
-                )
-                }
             }
         }
     }

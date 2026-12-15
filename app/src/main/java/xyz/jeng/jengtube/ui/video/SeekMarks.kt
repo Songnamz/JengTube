@@ -33,11 +33,14 @@ import xyz.jeng.jengtube.player.PlaybackUiState
 import xyz.jeng.jengtube.sponsor.SkipSegment
 import xyz.jeng.jengtube.sponsor.SponsorBlock
 
+/** Thickness of the seek bar's line. */
+val SeekTrackHeight = 3.dp
+
 /** SponsorBlock parts as colored bars and chapter starts as gaps, drawn over the seek bar's track. */
 @Composable
 fun SeekMarks(segments: List<SkipSegment>, chapters: List<Chapter>, durationMs: Long, modifier: Modifier = Modifier) {
     if (durationMs <= 0 || (segments.isEmpty() && chapters.size < 2)) return
-    Canvas(modifier.fillMaxWidth().height(4.dp)) {
+    Canvas(modifier.fillMaxWidth().height(SeekTrackHeight)) {
         segments.forEach { s ->
             val color = SponsorBlock.category(s.category)?.color?.let { Color(it) } ?: return@forEach
             val start = (s.startMs.toFloat() / durationMs).coerceIn(0f, 1f) * size.width
