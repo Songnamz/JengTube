@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -388,9 +389,11 @@ private fun ControlsLayer(
             }
             if (progress.duration > 0) {
                 val fraction = dragging ?: (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f)
+                val sliderState = remember { SliderState(fraction) }
+                sliderState.value = fraction
                 // Thin line and small dot like YouTube's; the 32 dp track slot keeps it easy to grab.
                 Slider(
-                    value = fraction,
+                    state = sliderState,
                     onValueChange = { dragging = it; onInteract() },
                     onValueChangeFinished = {
                         dragging?.let { player.seekTo((it * progress.duration).toLong()) }
