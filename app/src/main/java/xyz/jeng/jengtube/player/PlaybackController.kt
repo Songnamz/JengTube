@@ -34,7 +34,6 @@ import xyz.jeng.jengtube.data.db.ErrorLogDao
 import xyz.jeng.jengtube.data.db.ErrorLogEntry
 import xyz.jeng.jengtube.data.db.FallbackVideo
 import xyz.jeng.jengtube.data.db.FallbackVideoDao
-import xyz.jeng.jengtube.data.db.WatchHistoryDao
 import xyz.jeng.jengtube.data.settings.SettingsRepository
 import xyz.jeng.jengtube.data.videoIdOf
 import xyz.jeng.jengtube.download.Downloads
@@ -77,7 +76,7 @@ class PlaybackController(
     private val context: Context,
     private val repo: YoutubeRepository,
     private val settings: SettingsRepository,
-    watchHistory: WatchHistoryDao,
+    watchHistory: xyz.jeng.jengtube.data.WatchHistory,
     private val errorLog: ErrorLogDao,
     private val fallbacks: FallbackVideoDao,
     private val downloads: Downloads,

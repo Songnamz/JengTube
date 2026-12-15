@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import xyz.jeng.jengtube.appContainer
+import xyz.jeng.jengtube.data.WatchHistory
 import xyz.jeng.jengtube.data.settings.SettingsRepository
 import xyz.jeng.jengtube.notifications.UploadChecker
 import kotlin.coroutines.resume
@@ -55,7 +56,11 @@ class NotSignedInException : Exception(tr("Sign in with Google first (Settings >
  * access tokens silently. Needs an Android OAuth client for this app's package and signing
  * key in Google Cloud (see SETUP.md).
  */
-class GoogleAccount(private val context: Context, private val settings: SettingsRepository) {
+class GoogleAccount(
+    private val context: Context,
+    private val settings: SettingsRepository,
+    private val watchHistory: WatchHistory,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _state = MutableStateFlow<AccountState>(AccountState.SignedOut)
     val state: StateFlow<AccountState> = _state.asStateFlow()
@@ -236,6 +241,7 @@ class GoogleAccount(private val context: Context, private val settings: Settings
 
     private suspend fun rememberAccount(email: String?) {
         current = email ?: current
+        if (_accounts.value.isEmpty()) current?.let { watchHistory.adoptSignedOut(it) }
         settings.setGoogleCurrent(current)
         val e = current ?: return
         if (_accounts.value.none { it.email == e }) saveAccounts(_accounts.value + SavedAccount(e, null, null))

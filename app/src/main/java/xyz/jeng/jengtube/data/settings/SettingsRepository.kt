@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -83,6 +84,17 @@ class SettingsRepository(private val context: Context) {
     suspend fun setGoogleCurrent(value: String?) = context.dataStore.edit {
         if (value == null) it.remove(Keys.googleCurrent) else it[Keys.googleCurrent] = value
     }
+
+    /**
+     * Email of the account in use, "" when signed out. Stays the same when Google only asks to sign in
+     * again, so that account's history doesn't disappear meanwhile.
+     */
+    val activeAccount: Flow<String> = context.dataStore.data.map { it[Keys.googleCurrent].orEmpty() }.distinctUntilChanged()
+
+    /** The account that was added first (older versions kept one history for all accounts), "" if none. */
+    suspend fun firstAccount(): String =
+        runCatching { org.json.JSONArray(googleAccountsJson() ?: "[]").optJSONObject(0)?.optString("email") }.getOrNull()
+            ?.ifEmpty { null } ?: googleCurrent().orEmpty()
 
     /** The first new-uploads check has run (it records existing videos without notifying). */
     suspend fun uploadsChecked(): Boolean = context.dataStore.data.first()[Keys.uploadsChecked] ?: false

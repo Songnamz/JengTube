@@ -21,6 +21,8 @@ import xyz.jeng.jengtube.i18n.I18n
  * blocked and hidden channels, videos and words, channel groups, watch-time stats, and the videos
  * that always open in the web player.
  *
+ * Watch history is kept per account, so each entry says which one (its email).
+ *
  * Not included: Google accounts (sign in again), downloads (the files themselves), the error log,
  * and caches. Restoring adds to what's on the phone; it never deletes anything.
  */
@@ -31,6 +33,7 @@ class Backup(
     private val feedFilter: FeedFilter,
     private val channelGroups: ChannelGroups,
     private val watchTime: WatchTime,
+    private val watchHistory: WatchHistory,
 ) {
     data class Counts(val watched: Int, val searches: Int, val hidden: Int, val webPlayer: Int)
 
@@ -69,7 +72,8 @@ class Backup(
                         .put("thumbnailUrl", it.thumbnailUrl)
                         .put("durationSeconds", it.durationSeconds)
                         .put("positionMs", it.positionMs)
-                        .put("watchedAt", it.watchedAt))
+                        .put("watchedAt", it.watchedAt)
+                        .put("account", it.account))
                 }
             })
             .put("searchHistory", JSONArray().apply {
@@ -92,6 +96,8 @@ class Backup(
         val json = runCatching { JSONObject(text) }.getOrNull()
         if (json == null || json.optString("app") != APP) throw NotABackup()
 
+        // Backups from before histories were per account: they go to the account in use.
+        val owner = watchHistory.owner()
         val watched = json.optJSONArray("watchHistory").objects().mapNotNull { o ->
             val id = o.str("videoId") ?: return@mapNotNull null
             WatchHistoryEntry(
@@ -103,6 +109,7 @@ class Backup(
                 durationSeconds = o.optLong("durationSeconds"),
                 positionMs = o.optLong("positionMs"),
                 watchedAt = o.optLong("watchedAt"),
+                account = if (o.has("account")) o.optString("account") else owner,
             )
         }
         val searches = json.optJSONArray("searchHistory").objects().mapNotNull { o ->
@@ -116,9 +123,9 @@ class Backup(
         var newSearches = 0
         database.withTransaction {
             // Where the same video is in both, the more recent entry wins.
-            val existing = database.watchHistoryDao().everything().associateBy { it.videoId }
-            val newer = watched.filter { e -> existing[e.videoId].let { it == null || e.watchedAt > it.watchedAt } }
-            newWatched = watched.count { it.videoId !in existing }
+            val existing = database.watchHistoryDao().everything().associateBy { it.account to it.videoId }
+            val newer = watched.filter { e -> existing[e.account to e.videoId].let { it == null || e.watchedAt > it.watchedAt } }
+            newWatched = watched.count { (it.account to it.videoId) !in existing }
             database.watchHistoryDao().upsertAll(newer)
 
             val existingSearches = database.searchHistoryDao().everything().associateBy { it.query }

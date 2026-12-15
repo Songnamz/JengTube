@@ -101,6 +101,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private var lastSeeds = emptySet<String>()
     /** Signed in: your liked videos' ids, newest first (loaded once). */
     private var liked: List<String>? = null
+    /** Goes up when the account changes: feeds still loading for the previous one are dropped. */
+    private var accountVersion = 0
     /** YouTube category of videos you watched or liked ("" when YouTube didn't say). */
     private val categoryOf = HashMap<String, String>()
 
@@ -115,6 +117,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 .distinctUntilChanged()
                 .drop(1)
                 .collect {
+                    accountVersion++
                     liked = null
                     cache.clear()
                     load(selected)
@@ -142,17 +145,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         if (refresh) refreshing = true
         error = null
         if (category.kioskId == YoutubeRepository.FOR_YOU && selected == category) rememberShown(items)
+        val version = accountVersion
         viewModelScope.launch {
+            val owner = container.watchHistory.owner()
             // Show the feed saved last time right away, then load a fresh one.
             var showingSaved = false
             var savedAge = Long.MAX_VALUE
             if (!refresh) {
-                val saved = container.homeCache.read(category.kioskId)
+                val saved = container.homeCache.read(owner, category.kioskId)
+                if (version != accountVersion) return@launch
                 if (saved != null && saved.items.isNotEmpty() && selected == category) {
                     items = saved.items
                     note = saved.note
                     loading = false
-                    fillAvatars(category, saved.items, persist = false)
+                    fillAvatars(category, saved.items, saveFor = null)
                     showingSaved = true
                     savedAge = System.currentTimeMillis() - saved.savedAt
                 } else if (selected == category) {
@@ -162,7 +168,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
             try {
                 val (list, message) = if (category.kioskId == YoutubeRepository.FOR_YOU) forYou() else categoryFeed(category.kioskId)
-                container.homeCache.write(category.kioskId, list, message)
+                if (version != accountVersion) return@launch
+                container.homeCache.write(owner, category.kioskId, list, message)
+                if (version != accountVersion) return@launch
                 // A recent saved feed stays on screen (no jump while you scroll); the fresh one
                 // shows on pull-to-refresh or next launch. An old one is replaced right away.
                 val replace = !showingSaved || savedAge > SAVED_FEED_MAX_AGE_MS
@@ -172,8 +180,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     note = message
                     if (refresh) feedVersion++
                 }
-                fillAvatars(category, list, persist = true, savedNote = message)
+                fillAvatars(category, list, saveFor = owner, savedNote = message)
             } catch (e: Exception) {
+                if (version != accountVersion) return@launch
                 val message = e.message ?: e.javaClass.simpleName
                 if (selected == category && !showingSaved) error = message
                 container.errorLog.insert(
@@ -186,7 +195,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 )
             } finally {
-                if (selected == category) {
+                if (selected == category && version == accountVersion) {
                     loading = false
                     refreshing = false
                 }
@@ -211,9 +220,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /**
      * Mixes come without channel pictures, view counts and upload times: look them up, then show
-     * them in place (pictures first, as they're usually quicker).
+     * them in place (pictures first, as they're usually quicker). [saveFor]: the account whose saved
+     * feed gets them too, null to save nothing.
      */
-    private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, persist: Boolean, savedNote: String? = null) {
+    private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, saveFor: String?, savedNote: String? = null) {
         val needsAvatars = list.any { it.channelAvatarUrl == null }
         val needsStats = list.any { !it.isLive && (it.viewCount < 0 || it.uploadedText.isNullOrBlank()) }
         if (!needsAvatars && !needsStats) return
@@ -231,7 +241,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (current === list) return@launch
             val filled = current
             // Only the freshly fetched feed is saved (the old saved one must not overwrite it).
-            if (persist) container.homeCache.write(category.kioskId, filled, savedNote)
+            if (saveFor != null) container.homeCache.write(saveFor, category.kioskId, filled, savedNote)
         }
     }
 
@@ -263,7 +273,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         } catch (e: Exception) {
             // YouTube gave none of the mixes (#39). Trending beats an empty page, but doesn't replace
             // a feed saved earlier.
-            if (container.homeCache.read(YoutubeRepository.FOR_YOU)?.items?.isNotEmpty() == true) throw e
+            if (container.homeCache.read(container.watchHistory.owner(), YoutubeRepository.FOR_YOU)?.items?.isNotEmpty() == true) throw e
             val trending = runCatching { repo.kiosk("trending_music").items }.getOrDefault(emptyList())
             if (trending.isEmpty()) throw e
             return trending to tr("YouTube's recommendations aren't available right now. Trending music for now.")
@@ -300,7 +310,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val account = container.account
         if (!account.isSignedIn) return emptyList()
         liked?.let { return it }
-        return runCatching { account.api.likedVideos().map { it.id } }.getOrNull()?.also { liked = it } ?: emptyList()
+        val version = accountVersion
+        return runCatching { account.api.likedVideos().map { it.id } }.getOrNull()?.also { if (version == accountVersion) liked = it } ?: emptyList()
     }
 
     /** YouTube's mixes for these videos, interleaved: one from each mix in turn. */

@@ -66,6 +66,29 @@ private val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/**
+ * Watch history is now kept per account. Older versions didn't record who watched, so everything so
+ * far goes to [legacyOwner] ("" = signed out).
+ */
+private class Migration5To6(private val legacyOwner: () -> String) : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `watch_history_new` (`videoId` TEXT NOT NULL, `url` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`channelName` TEXT NOT NULL, `thumbnailUrl` TEXT, `durationSeconds` INTEGER NOT NULL, " +
+                "`positionMs` INTEGER NOT NULL, `watchedAt` INTEGER NOT NULL, `account` TEXT NOT NULL, " +
+                "PRIMARY KEY(`account`, `videoId`))"
+        )
+        db.execSQL(
+            "INSERT INTO `watch_history_new` (videoId, url, title, channelName, thumbnailUrl, durationSeconds, positionMs, " +
+                "watchedAt, account) SELECT videoId, url, title, channelName, thumbnailUrl, durationSeconds, positionMs, " +
+                "watchedAt, ? FROM `watch_history`",
+            arrayOf<Any?>(legacyOwner()),
+        )
+        db.execSQL("DROP TABLE `watch_history`")
+        db.execSQL("ALTER TABLE `watch_history_new` RENAME TO `watch_history`")
+    }
+}
+
 /** A video saved on the phone (or on its way there). */
 @Entity(tableName = "downloads")
 data class DownloadEntry(
@@ -178,9 +201,9 @@ data class SearchHistoryEntry(
     val searchedAt: Long,
 )
 
-@Entity(tableName = "watch_history")
+@Entity(tableName = "watch_history", primaryKeys = ["account", "videoId"])
 data class WatchHistoryEntry(
-    @PrimaryKey val videoId: String,
+    val videoId: String,
     val url: String,
     val title: String,
     val channelName: String,
@@ -188,6 +211,8 @@ data class WatchHistoryEntry(
     val durationSeconds: Long,
     val positionMs: Long,
     val watchedAt: Long,
+    /** Email of the account that watched it, "" when signed out. */
+    val account: String = "",
 )
 
 @Entity(tableName = "error_log")
@@ -266,27 +291,31 @@ interface SearchHistoryDao {
     suspend fun addAll(entries: List<SearchHistoryEntry>)
 }
 
+/** Use it through [xyz.jeng.jengtube.data.WatchHistory], which picks the active account. */
 @Dao
 interface WatchHistoryDao {
-    @Query("SELECT * FROM watch_history ORDER BY watchedAt DESC LIMIT 200")
-    fun all(): Flow<List<WatchHistoryEntry>>
+    @Query("SELECT * FROM watch_history WHERE account = :account ORDER BY watchedAt DESC LIMIT 200")
+    fun all(account: String): Flow<List<WatchHistoryEntry>>
 
-    @Query("SELECT * FROM watch_history WHERE videoId = :videoId")
-    suspend fun get(videoId: String): WatchHistoryEntry?
+    @Query("SELECT * FROM watch_history WHERE account = :account AND videoId = :videoId")
+    suspend fun get(account: String, videoId: String): WatchHistoryEntry?
 
     @Upsert
     suspend fun upsert(entry: WatchHistoryEntry)
 
-    @Query("UPDATE watch_history SET positionMs = :positionMs, watchedAt = :now WHERE videoId = :videoId")
-    suspend fun updatePosition(videoId: String, positionMs: Long, now: Long)
+    @Query("UPDATE watch_history SET positionMs = :positionMs, watchedAt = :now WHERE account = :account AND videoId = :videoId")
+    suspend fun updatePosition(account: String, videoId: String, positionMs: Long, now: Long)
 
-    @Query("DELETE FROM watch_history WHERE videoId = :videoId")
-    suspend fun delete(videoId: String)
+    @Query("DELETE FROM watch_history WHERE account = :account AND videoId = :videoId")
+    suspend fun delete(account: String, videoId: String)
 
-    @Query("DELETE FROM watch_history")
-    suspend fun clear()
+    @Query("DELETE FROM watch_history WHERE account = :account")
+    suspend fun clear(account: String)
 
-    /** For backups. */
+    @Query("UPDATE OR REPLACE watch_history SET account = :account WHERE account = ''")
+    suspend fun adoptSignedOut(account: String)
+
+    /** For backups: every account's. */
     @Query("SELECT * FROM watch_history")
     suspend fun everything(): List<WatchHistoryEntry>
 
@@ -324,7 +353,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Raise it with every schema change, and add a Migration below: there's no wiping fallback. */
-        const val VERSION = 5
+        const val VERSION = 6
         const val NAME = "jengtube.db"
 
         /**
@@ -332,10 +361,10 @@ abstract class AppDatabase : RoomDatabase() {
          * positions and the web-player list. Now it fails loudly (the crash is reported), and the old
          * file is copied aside first by [backUpBeforeUpgrade], so nothing is lost either way.
          */
-        fun create(context: Context): AppDatabase {
+        fun create(context: Context, legacyHistoryOwner: () -> String): AppDatabase {
             backUpBeforeUpgrade(context)
             return Room.databaseBuilder(context, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, Migration5To6(legacyHistoryOwner))
                 .build()
         }
 

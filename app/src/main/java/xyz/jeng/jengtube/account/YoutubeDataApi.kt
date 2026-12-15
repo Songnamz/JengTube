@@ -187,14 +187,23 @@ class YoutubeDataApi(private val account: GoogleAccount) {
 
     // --- Playlists ---------------------------------------------------------------------------
 
-    @Volatile private var playlistsCache: Pair<Long, List<Playlist>>? = null
+    @Volatile private var playlistsCache: CachedPlaylists? = null
 
-    /** Playlists loaded in the last few minutes, for showing screens without waiting. */
+    private class CachedPlaylists(val account: String?, val savedAt: Long, val list: List<Playlist>)
+
+    /** The active account's playlists loaded in the last few minutes, for showing screens without waiting. */
     fun cachedPlaylists(): List<Playlist>? =
-        playlistsCache?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000 }?.second
+        playlistsCache
+            ?.takeIf { it.account == account.currentEmail && System.currentTimeMillis() - it.savedAt < 5 * 60_000 }
+            ?.list
 
-    suspend fun myPlaylists(): List<Playlist> = cachedPlaylists() ?: loadPlaylists().also {
-        playlistsCache = System.currentTimeMillis() to it
+    suspend fun myPlaylists(): List<Playlist> {
+        cachedPlaylists()?.let { return it }
+        val email = account.currentEmail
+        val list = loadPlaylists()
+        // Switched account while loading: don't keep the other account's list.
+        if (email == account.currentEmail) playlistsCache = CachedPlaylists(email, System.currentTimeMillis(), list)
+        return list
     }
 
     fun forgetPlaylists() {

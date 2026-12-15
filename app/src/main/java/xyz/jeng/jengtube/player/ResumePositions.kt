@@ -3,14 +3,17 @@ package xyz.jeng.jengtube.player
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import xyz.jeng.jengtube.data.db.WatchHistoryDao
+import xyz.jeng.jengtube.data.WatchHistory
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 
 /** Watch history and where each video should start: a shared link's time, else where you left off. */
 class ResumePositions(
     private val scope: CoroutineScope,
-    private val watchHistory: WatchHistoryDao,
+    private val watchHistory: WatchHistory,
 ) {
+    /** The account the current video was recorded for: switching accounts meanwhile doesn't move it. */
+    private var account: String? = null
+
     /** The time a shared link asks to start at (…?t=1m30s), for the video now opening. */
     var linkStartMs: Long? = null
 
@@ -24,7 +27,7 @@ class ResumePositions(
 
     suspend fun record(state: PlaybackUiState, videoId: String?, url: String, positionMs: Long) {
         videoId ?: return
-        watchHistory.upsert(
+        account = watchHistory.record(
             WatchHistoryEntry(
                 videoId = videoId,
                 url = url,
@@ -47,6 +50,7 @@ class ResumePositions(
         val videoId = state.videoId ?: return
         if (state.loading) return
         val position = if (finished) player.duration.takeIf { it > 0 } ?: 0L else player.currentPosition
-        scope.launch { watchHistory.updatePosition(videoId, position, System.currentTimeMillis()) }
+        val watchedBy = account ?: return
+        scope.launch { watchHistory.updatePosition(watchedBy, videoId, position) }
     }
 }

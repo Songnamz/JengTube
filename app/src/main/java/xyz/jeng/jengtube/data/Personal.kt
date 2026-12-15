@@ -12,21 +12,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.json.JSONArray
 import org.json.JSONObject
-import xyz.jeng.jengtube.data.db.WatchHistoryDao
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 
 /**
  * How far you got in each video you watched (0..1), for the red bar on thumbnails, and the videos
  * you started but didn't finish, for "Continue watching".
  */
-class WatchProgress(dao: WatchHistoryDao) {
+class WatchProgress(history: WatchHistory) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val fractions: StateFlow<Map<String, Float>> = dao.all()
+    val fractions: StateFlow<Map<String, Float>> = history.all()
         .map { list -> list.mapNotNull { e -> e.fraction()?.let { e.videoId to it } }.toMap() }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    val unfinished: StateFlow<List<WatchHistoryEntry>> = dao.all()
+    val unfinished: StateFlow<List<WatchHistoryEntry>> = history.all()
         .map { list ->
             list.filter { e ->
                 val f = e.fraction() ?: return@filter false
