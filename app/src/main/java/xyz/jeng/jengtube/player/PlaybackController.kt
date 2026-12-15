@@ -89,7 +89,11 @@ class PlaybackController(
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
     // Declared before init: the watchers started there use them right away.
-    private val diagnostics = PlaybackDiagnostics(scope, errorLog) { _state.value.url }
+    private val diagnostics = PlaybackDiagnostics(
+        scope, errorLog,
+        recovered = { !_state.value.hasVideo || activePlayer.isPlaying },
+        currentUrl = { _state.value.url },
+    )
     private val history = PlayHistory()
     private val positions = ResumePositions(scope, watchHistory)
     private val sponsor = SponsorSkipper(scope, _state, { activePlayer }, sponsorBlock)

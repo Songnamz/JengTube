@@ -100,7 +100,7 @@ class ErrorReporter(
     /**
      * Errors the app can't do anything about stay in the Error log on the phone but aren't sent:
      * no internet (#15, #16, #19, #27, #28, #29), a slow connection (#31) and YouTube's "confirm you're not a bot" check, which the web
-     * player already works around (#18).
+     * player already works around (#18), and videos YouTube doesn't offer here (#40).
      */
     private fun worthReporting(entry: ErrorLogEntry): Boolean {
         val text = entry.message + "\n" + entry.stackTrace
@@ -152,6 +152,7 @@ class ErrorReporter(
             "java.net.SocketTimeoutException",
             "java.net.ConnectException",
             "SignInConfirmNotBotException",
+            "UNPLAYABLE: \"This video is not available\"",
         )
 
         private fun crashFile(context: Context) = File(context.filesDir, "last_crash.txt")

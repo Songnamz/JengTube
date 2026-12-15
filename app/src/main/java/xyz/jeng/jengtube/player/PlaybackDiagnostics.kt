@@ -18,6 +18,8 @@ private const val STALL_SAVE_DELAY_MS = 20_000L
 class PlaybackDiagnostics(
     private val scope: CoroutineScope,
     private val errorLog: ErrorLogDao,
+    /** Playing again (or closed): a stall that fixed itself isn't worth a report (#33). */
+    private val recovered: () -> Boolean,
     private val currentUrl: () -> String?,
 ) {
     private val log = mutableListOf<String>()
@@ -45,11 +47,12 @@ class PlaybackDiagnostics(
     /**
      * Saves the log, but only when playback really stalled since the last save. A normal
      * minimize/PiP/call just keeps rolling: those logs used to be saved every time and showed up as
-     * errors even though everything played fine.
+     * errors even though everything played fine. Nor is a short wait after which the video plays.
      */
     fun save(stage: String, message: String) {
         if (log.isEmpty() || !problem) return
         problem = false
+        if (recovered()) return
         val text = log.joinToString("\n")
         log.clear()
         val url = currentUrl()

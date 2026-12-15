@@ -256,7 +256,18 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             first + (fresh - first.toSet()).shuffled().take(8 - first.size)
         }
         lastSeeds = seeds.toSet()
-        val feed = mixFeed(seeds, exclude = history.take(30).toSet(), avoid = recentlyShown)
+        val feed = try {
+            mixFeed(seeds, exclude = history.take(30).toSet(), avoid = recentlyShown)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // YouTube gave none of the mixes (#39). Trending beats an empty page, but doesn't replace
+            // a feed saved earlier.
+            if (container.homeCache.read(YoutubeRepository.FOR_YOU)?.items?.isNotEmpty() == true) throw e
+            val trending = runCatching { repo.kiosk("trending_music").items }.getOrDefault(emptyList())
+            if (trending.isEmpty()) throw e
+            return trending to tr("YouTube's recommendations aren't available right now. Trending music for now.")
+        }
         return feed to null
     }
 

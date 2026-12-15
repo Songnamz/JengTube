@@ -107,6 +107,8 @@ private val TH: Map<String, String> = mapOf(
     "%s videos" to "%s วิดีโอ",
 
     // Home
+    "YouTube's recommendations aren't available right now. Trending music for now." to
+        "ตอนนี้โหลดวิดีโอแนะนำจาก YouTube ไม่ได้ แสดงเพลงมาแรงไปก่อน",
     "Watch a few videos and this becomes your own feed. Trending music for now." to
         "ดูวิดีโอสักสองสามรายการ แล้วหน้านี้จะเป็นฟีดของคุณเอง ตอนนี้แสดงเพลงยอดนิยมไปก่อน",
     "Couldn't load recommendations. Pull down to try again." to "โหลดวิดีโอแนะนำไม่ได้ ดึงลงเพื่อลองอีกครั้ง",
