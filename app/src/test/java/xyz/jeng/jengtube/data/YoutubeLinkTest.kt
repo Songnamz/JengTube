@@ -17,8 +17,14 @@ class YoutubeLinkTest {
     }
 
     @Test
-    fun videoInsideAPlaylistOpensTheVideo() =
-        video("https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf")
+    fun videoInsideAPlaylistOpensTheVideo() {
+        val list = "list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"
+        assertEquals(
+            YoutubeLink.Video("https://www.youtube.com/watch?v=jNQXAC9IVRw&t=30s"),
+            YoutubeLink.of("https://www.youtube.com/watch?v=jNQXAC9IVRw&$list&index=3&t=30s"),
+        )
+        assertEquals(YoutubeLink.Video("https://youtu.be/jNQXAC9IVRw"), YoutubeLink.of("https://youtu.be/jNQXAC9IVRw?$list"))
+    }
 
     @Test
     fun channels() {
