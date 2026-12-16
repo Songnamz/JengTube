@@ -11,7 +11,27 @@ import java.util.concurrent.TimeUnit
 /** OkHttp-backed downloader used by NewPipeExtractor (port of NewPipe's DownloaderImpl). */
 class DownloaderImpl private constructor(val client: OkHttpClient) : Downloader() {
 
+    /**
+     * YouTube's API now and then answers with a web page (or a server error) instead of data. Asking
+     * again a moment later usually works; giving up right away sent the video to the web player (#42).
+     */
     override fun execute(request: Request): Response {
+        for (pause in API_RETRY_DELAYS_MS) {
+            val response = executeOnce(request)
+            if (!isApiHiccup(request, response)) return response
+            Thread.sleep(pause)
+        }
+        return executeOnce(request)
+    }
+
+    /** Refusals (4xx) don't count: repeating those only makes YouTube block the phone for longer. */
+    private fun isApiHiccup(request: Request, response: Response): Boolean {
+        if (!request.url().contains("/youtubei/v1/") || response.responseCode() in 400..499) return false
+        return response.responseCode() >= 500 ||
+            response.getHeader("Content-Type").orEmpty().contains("text/html", ignoreCase = true)
+    }
+
+    private fun executeOnce(request: Request): Response {
         val body = request.dataToSend()?.toRequestBody()
         val builder = okhttp3.Request.Builder()
             .method(request.httpMethod(), body)
@@ -39,6 +59,8 @@ class DownloaderImpl private constructor(val client: OkHttpClient) : Downloader(
     }
 
     companion object {
+        private val API_RETRY_DELAYS_MS = longArrayOf(700, 2_000)
+
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0"
 

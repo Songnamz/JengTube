@@ -321,8 +321,7 @@ private fun ControlsLayer(
                 onClick = {
                     when {
                         progress.ended -> { player.seekTo(0); player.play() }
-                        player.playWhenReady -> player.pause()
-                        else -> player.play()
+                        else -> player.togglePlay()
                     }
                     onInteract()
                 },

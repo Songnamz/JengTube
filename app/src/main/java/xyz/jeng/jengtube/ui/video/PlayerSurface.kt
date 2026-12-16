@@ -17,6 +17,16 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
+/**
+ * Removing a view that has focus makes Android look for another one to focus, right in the middle of
+ * Compose applying its changes: that search measures lists and crashes (#41). The web page took focus
+ * when touched. Taps still work without it.
+ */
+private fun android.view.ViewGroup.neverTakeFocus() {
+    isFocusable = false
+    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+}
+
 /** The video picture. Controls are drawn separately in Compose. */
 @Composable
 /** [showSubtitles]: false while the app draws the captions itself (two languages stacked). */
@@ -25,6 +35,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
         factory = { context ->
             PlayerView(context).apply {
                 useController = false
+                neverTakeFocus()
                 setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 setKeepContentOnPlayerReset(true)
                 this.player = player
@@ -38,6 +49,21 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
         onRelease = { view -> view.player = null },
         modifier = modifier,
     )
+}
+
+/**
+ * Play/pause button. While another app has the sound (an alarm, say) the video is paused though it's
+ * still meant to play: the button then asks for the sound back instead of pausing.
+ */
+fun Player.togglePlay() {
+    when {
+        !playWhenReady -> play()
+        playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE -> {
+            pause() // play() alone may do nothing: it's already meant to play
+            play()
+        }
+        else -> pause()
+    }
 }
 
 @Stable
@@ -58,7 +84,8 @@ fun rememberPlayerProgress(player: Player): PlayerProgress {
     val progress = remember(player) { PlayerProgress() }
     fun sync() {
         progress.isPlaying = player.isPlaying
-        progress.playWhenReady = player.playWhenReady
+        progress.playWhenReady = player.playWhenReady &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         progress.buffering = player.playbackState == Player.STATE_BUFFERING
         progress.ended = player.playbackState == Player.STATE_ENDED
         progress.position = player.currentPosition.coerceAtLeast(0)
@@ -94,6 +121,7 @@ fun WebPlayerSurface(webView: android.webkit.WebView, modifier: Modifier = Modif
     AndroidView(
         factory = { context ->
             android.widget.FrameLayout(context).apply {
+                neverTakeFocus()
                 (webView.parent as? android.view.ViewGroup)?.removeView(webView)
                 addView(webView)
             }

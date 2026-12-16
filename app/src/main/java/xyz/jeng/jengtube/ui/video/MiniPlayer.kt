@@ -65,7 +65,7 @@ fun MiniPlayer(controller: PlaybackController, state: PlaybackUiState, modifier:
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { if (player.playWhenReady) player.pause() else player.play() }) {
+            IconButton(onClick = { player.togglePlay() }) {
                 Icon(if (progress.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, tr("Play or pause"))
             }
             if (state.upNext != null) {

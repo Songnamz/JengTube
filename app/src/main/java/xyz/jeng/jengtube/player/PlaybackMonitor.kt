@@ -65,7 +65,7 @@ class PlaybackMonitor(
         val s = state.value
         if (++tick % 5 == 0 && (inCall || p.playWhenReady)) {
             diagnostics.add(
-                "app: mode=${audioManager.mode} web=${s.isWeb} playWhenReady=${p.playWhenReady} isPlaying=${p.isPlaying} state=${p.playbackState}"
+                "app: mode=${audioManager.mode} web=${s.isWeb} playWhenReady=${p.playWhenReady} isPlaying=${p.isPlaying} state=${p.playbackState} suppressed=${p.playbackSuppressionReason}"
             )
         }
         if (s.hasVideo && !s.loading && p.isPlaying) onPlayingSecond(s)
@@ -75,7 +75,10 @@ class PlaybackMonitor(
     }
 
     private fun checkStall(s: PlaybackUiState, p: Player) {
+        // Suppressed: another app has the sound for now (an alarm, a voice message). ExoPlayer waits
+        // and carries on by itself when that ends, so it isn't a stall (#43).
         val stalled = s.hasVideo && !s.loading && s.error == null && p.playWhenReady && !p.isPlaying &&
+            p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
         if (!stalled) {
             stalledSeconds = 0

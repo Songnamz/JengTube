@@ -563,7 +563,8 @@ class PlaybackController(
             val message = rootMessage(e)
             logError("extraction", e, message)
             if (videoId != null) {
-                fallbackToWeb(reason = message, remember = true)
+                // A web page instead of data is YouTube's hiccup, not this video's: try it natively next time (#42).
+                fallbackToWeb(reason = message, remember = !message.contains("Got HTML document"))
             } else {
                 _state.update { it.copy(loading = false, error = message) }
                 releaseHold()
