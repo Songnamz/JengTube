@@ -39,8 +39,11 @@ android {
 
     buildTypes {
         release {
-            // Shrinking is off: NewPipeExtractor and Rhino rely on reflection.
-            isMinifyEnabled = false
+            // Leaves out unused code (most of the icon library, for one). What's reached by name at run
+            // time is listed in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
         debug {
