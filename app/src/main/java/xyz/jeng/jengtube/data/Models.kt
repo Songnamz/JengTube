@@ -94,6 +94,15 @@ object AvatarCache {
     }
 }
 
+/** Also Shorts and very short videos, for places that show exactly what's there (playlists, the Shorts tab). */
+fun InfoItem.toAnyVideoItem(): VideoItem? = (this as? StreamInfoItem)?.toVideoItem()
+
+fun List<InfoItem>.toAnyVideoItems(): List<VideoItem> = mapNotNull { it.toAnyVideoItem() }.distinctBy { it.id }
+
+fun watchUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
+
+fun videoThumbnail(videoId: String) = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
 private fun StreamInfoItem.toVideoItem(): VideoItem? {
     val item = this
     val id = videoIdOf(item.url) ?: return null

@@ -27,15 +27,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import xyz.jeng.jengtube.data.SearchResult
 import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.YoutubeLink
 import xyz.jeng.jengtube.data.YoutubeRepository
 import xyz.jeng.jengtube.data.db.ErrorLogDao
 import xyz.jeng.jengtube.data.db.ErrorLogEntry
 import xyz.jeng.jengtube.data.db.FallbackVideo
 import xyz.jeng.jengtube.data.db.FallbackVideoDao
 import xyz.jeng.jengtube.data.settings.SettingsRepository
+import xyz.jeng.jengtube.data.isMixId
+import xyz.jeng.jengtube.data.mixOf
 import xyz.jeng.jengtube.data.videoIdOf
+import xyz.jeng.jengtube.data.watchUrl
 import xyz.jeng.jengtube.download.Downloads
 import xyz.jeng.jengtube.i18n.tr
 import xyz.jeng.jengtube.player.web.WebPlayer
@@ -126,6 +132,8 @@ class PlaybackController(
     /** The next [play] skips saved stream info ([retry]). */
     private var forceFresh = false
     private var prefetchJob: Job? = null
+    /** Fetching the playlist being played, or more of it. */
+    private var playlistJob: Job? = null
     /** Caption languages you picked, applied to the next videos too (for this run of the app). */
     private var preferredCaptionLang: String? = null
     private var preferredSecondLang: String? = null
@@ -414,8 +422,18 @@ class PlaybackController(
 
     // ---- Starting a video ----
 
-    /** [preferAudio]: play the downloaded audio file of this video rather than the downloaded video. */
-    fun play(url: String, preview: VideoItem? = null, rememberCurrent: Boolean = true, expand: Boolean = true, preferAudio: Boolean = false) {
+    /**
+     * [preferAudio]: play the downloaded audio file of this video rather than the downloaded video.
+     * [keepPlaylist]: stay in the playlist being played. Otherwise this video leaves it, like on YouTube.
+     */
+    fun play(
+        url: String,
+        preview: VideoItem? = null,
+        rememberCurrent: Boolean = true,
+        expand: Boolean = true,
+        preferAudio: Boolean = false,
+        keepPlaylist: Boolean = false,
+    ) {
         val videoId = videoIdOf(url)
         val current = _state.value
         if (videoId != null && videoId == current.videoId && current.error == null && current.offlineAudio == preferAudio) {
@@ -436,6 +454,7 @@ class PlaybackController(
         linkRefreshes = 0
         networkRetries = 0
         positions.linkStartMs = startTimeOf(url)
+        val playlist = if (keepPlaylist) current.playlist?.at(videoId) else null
         _state.value = PlaybackUiState(
             url = url,
             videoId = videoId,
@@ -444,9 +463,10 @@ class PlaybackController(
             expanded = if (expand) true else current.expanded,
             speed = current.speed,
             autoplay = autoplay,
-            hasPrevious = history.hasPrevious,
+            hasPrevious = history.hasPrevious || playlist?.previous != null,
             queue = current.queue.filter { it.id != videoId },
-            upNext = current.queue.firstOrNull { it.id != videoId },
+            playlist = playlist,
+            upNext = current.queue.firstOrNull { it.id != videoId } ?: playlist?.next,
         )
         sponsor.onNewVideo(videoId)
         captionInSource = null
@@ -685,7 +705,7 @@ class PlaybackController(
         if (!s.isWeb) return
         when {
             s.loop && s.videoId != null -> web.load(s.videoId, 0, s.toMetadata()) // back to the same video
-            autoplay || s.queue.isNotEmpty() -> playNext()
+            autoplay || s.hasMoreInLine -> playNext()
             else -> web.player.pause()
         }
     }
@@ -728,15 +748,16 @@ class PlaybackController(
 
     private fun updateUpNext() {
         _state.update { s -> s.copy(upNext = history.upNext(s)) }
+        if (_state.value.playlist?.runningOut == true) extendPlaylist()
         prefetchUpNext()
     }
 
     /** Fetches the next video's streams while this one plays, so autoplay and "next" start at once. */
     private fun prefetchUpNext() {
         prefetchJob?.cancel()
-        // Only when it will really play next (autoplay or the queue): every fetch is a request to
+        // Only when it will really play next (autoplay, the queue or a playlist): every fetch is a request to
         // YouTube, and too many of them get the phone's address refused (HTTP 403/429).
-        if (!autoplay && _state.value.queue.isEmpty()) return
+        if (!autoplay && !_state.value.hasMoreInLine) return
         val next = _state.value.upNext ?: return
         prefetchJob = scope.launch {
             delay(4_000) // let the current video get going first
@@ -767,6 +788,123 @@ class PlaybackController(
         val first = list.firstOrNull() ?: return
         play(first.url, first, preferAudio = preferAudio)
         _state.update { it.copy(queue = list.drop(1)) }
+        updateUpNext()
+    }
+
+    // ---- Playlists and mixes ----
+
+    /** Plays a playlist from [start] (else its first video), with [more] to fetch when it runs out. */
+    fun playPlaylist(
+        id: String,
+        title: String,
+        videos: List<VideoItem>,
+        start: VideoItem? = null,
+        shuffle: Boolean = false,
+        more: Page? = null,
+    ) {
+        val playlist = PlayingPlaylist.of(id, title, videos, start?.id, shuffle, more) ?: return
+        val first = playlist.current ?: return
+        play(first.url, first)
+        enterPlaylist(playlist)
+    }
+
+    /** Plays a mix: its first video at once, the rest of the list as soon as YouTube sends it. */
+    fun playMix(mix: SearchResult.Playlist, preview: VideoItem? = null) {
+        val seed = mix.seedVideoId ?: return
+        val first = preview ?: VideoItem(
+            url = watchUrl(seed), id = seed, title = mix.title, thumbnailUrl = mix.thumbnailUrl,
+            channelName = mix.channelName.orEmpty(), channelUrl = null, channelAvatarUrl = null, viewCount = -1,
+            durationSeconds = 0, uploadedText = null, isLive = false,
+        )
+        play(first.url, first)
+        loadPlaylistAround(first, mix.id, mix.title)
+    }
+
+    /** "Start mix" on a video. */
+    fun startMix(item: VideoItem) = playMix(mixOf(item), item)
+
+    /** A link to a video, which may be part of a playlist. */
+    fun open(link: YoutubeLink.Video) {
+        play(link.url)
+        val list = link.playlistId ?: return
+        val first = _state.value.asVideoItem() ?: return
+        loadPlaylistAround(first, list, if (isMixId(list)) tr("Mix") else tr("Playlist"))
+    }
+
+    /** [first] is already playing: fetches the playlist it's in. */
+    private fun loadPlaylistAround(first: VideoItem, id: String, title: String) {
+        enterPlaylist(PlayingPlaylist(id, title, listOf(first), seedId = first.id, loading = true))
+        playlistJob = scope.launch {
+            try {
+                val page = repo.playlistPage(id, first.id)
+                var videos = page.videos
+                var next = page.nextPage
+                // The video can be further down a long playlist.
+                while (next != null && !isMixId(id) && videos.size < 500 && videos.none { it.id == first.id }) {
+                    val more = repo.playlistMore(id, first.id, next)
+                    videos = videos + more.items
+                    next = more.nextPage
+                }
+                if (isMixId(id)) videos = videos.filter { it.id == first.id || history.allows(it) }
+                updatePlaylist(id) { it.loaded(page.title, videos, next) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Not every video has a mix, and a linked playlist can be private: the video plays on.
+                diag("couldn't load the playlist $id: ${rootMessage(e)}")
+                updatePlaylist(id) { if (it.isMix) it.copy(loading = false, failed = true) else null }
+            }
+        }
+    }
+
+    private fun enterPlaylist(playlist: PlayingPlaylist) {
+        playlistJob?.cancel()
+        playlistJob = null
+        _state.update {
+            it.copy(playlist = playlist, queue = emptyList(), hasPrevious = history.hasPrevious || playlist.previous != null)
+        }
+        updateUpNext()
+    }
+
+    /** Changes the playlist, unless another one (or none) is playing by now. */
+    private fun updatePlaylist(id: String, change: (PlayingPlaylist) -> PlayingPlaylist?) {
+        val playlist = _state.value.playlist?.takeIf { it.id == id } ?: return
+        val changed = change(playlist)
+        _state.update { it.copy(playlist = changed, hasPrevious = history.hasPrevious || changed?.previous != null) }
+        updateUpNext()
+    }
+
+    /** Fetches the next part of the playlist. A mix always has one. */
+    fun extendPlaylist() {
+        val playlist = _state.value.playlist ?: return
+        val page = playlist.more ?: return
+        if (playlistJob?.isActive == true) return
+        playlistJob = scope.launch {
+            try {
+                val more = repo.playlistMore(playlist.id, playlist.seedId, page)
+                val videos = if (playlist.isMix) more.items.filter(history.allows) else more.items
+                updatePlaylist(playlist.id) { if (it.more === page) it.extended(videos, more.nextPage) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Tried again with the next video.
+                diag("couldn't load more of the playlist ${playlist.id}: ${rootMessage(e)}")
+            }
+        }
+    }
+
+    fun setPlaylistShuffle(on: Boolean) {
+        _state.value.playlist?.let { p -> updatePlaylist(p.id) { it.withShuffle(on) } }
+    }
+
+    fun setPlaylistLoop(on: Boolean) {
+        _state.value.playlist?.let { p -> updatePlaylist(p.id) { it.copy(loop = on) } }
+    }
+
+    /** Keeps the video playing, without the rest of its playlist. */
+    fun leavePlaylist() {
+        playlistJob?.cancel()
+        _state.update { it.copy(playlist = null, hasPrevious = history.hasPrevious) }
         updateUpNext()
     }
 
@@ -803,7 +941,7 @@ class PlaybackController(
             activePlayer.play()
             return
         }
-        if (!autoplay && _state.value.queue.isEmpty()) return // the queue plays even with autoplay off
+        if (!autoplay && !_state.value.hasMoreInLine) return // the queue and playlists play even with autoplay off
         val endedId = _state.value.videoId
         scope.launch {
             delay(1_500) // a short pause between videos
@@ -813,16 +951,25 @@ class PlaybackController(
 
     fun playNext() {
         val next = _state.value.upNext ?: return
-        play(next.url, next, rememberCurrent = true, expand = false)
+        val s = _state.value
+        // After the last video of a playlist come related ones, which aren't part of it.
+        val keep = s.queue.firstOrNull()?.id == next.id || s.playlist?.has(next.id) == true
+        play(next.url, next, rememberCurrent = true, expand = false, keepPlaylist = keep)
     }
 
     fun playPrevious() {
+        val s = _state.value
+        val before = s.playlist?.takeIf { it.current?.id == s.videoId }?.previous
+        if (before != null) {
+            play(before.url, before, rememberCurrent = false, expand = false, keepPlaylist = true)
+            return
+        }
         val previous = history.popPrevious()
         if (previous == null) {
             activePlayer.seekTo(0)
             return
         }
-        play(previous.url, previous, rememberCurrent = false, expand = false)
+        play(previous.url, previous, rememberCurrent = false, expand = false, keepPlaylist = s.playlist?.has(previous.id) == true)
     }
 
     // Called from inside the MediaSession player: switch videos on the next main-loop pass.
@@ -839,7 +986,7 @@ class PlaybackController(
         val url = s.url ?: return
         _state.update { it.copy(videoId = null) } // force a full reload with fresh stream URLs
         forceFresh = true
-        play(url, s.preview, rememberCurrent = false)
+        play(url, s.preview, rememberCurrent = false, keepPlaylist = true)
     }
 
     // ---- Player settings ----

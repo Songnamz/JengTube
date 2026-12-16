@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import xyz.jeng.jengtube.ui.components.FeedGrid
+import xyz.jeng.jengtube.ui.components.PlaylistRow
 import xyz.jeng.jengtube.ui.components.fullWidthItem
 import xyz.jeng.jengtube.i18n.tr
 
@@ -202,7 +203,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onPlay: (VideoItem) -> Unit,
     onOpenChannel: (String) -> Unit = {},
-    onOpenPlaylist: (id: String, title: String) -> Unit = { _, _ -> },
+    onOpenPlaylist: (SearchResult.Playlist) -> Unit = {},
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -351,7 +352,7 @@ private fun ResultsList(
     vm: SearchViewModel,
     onPlay: (VideoItem) -> Unit,
     onOpenChannel: (String) -> Unit,
-    onOpenPlaylist: (id: String, title: String) -> Unit,
+    onOpenPlaylist: (SearchResult.Playlist) -> Unit,
 ) {
     val listState = rememberLazyGridState()
     val nearEnd by remember {
@@ -388,7 +389,7 @@ private fun ResultsList(
             when (result) {
                 is SearchResult.Video -> VideoCard(result.item) { onPlay(result.item) }
                 is SearchResult.Channel -> ChannelResultRow(result) { onOpenChannel(result.url) }
-                is SearchResult.Playlist -> PlaylistResultRow(result) { onOpenPlaylist(result.id, result.title) }
+                is SearchResult.Playlist -> PlaylistRow(result) { onOpenPlaylist(result) }
             }
         }
         if (vm.loadingMore) {

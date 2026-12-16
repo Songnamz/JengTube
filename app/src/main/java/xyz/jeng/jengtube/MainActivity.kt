@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         when (val link = url?.let { YoutubeLink.of(it) }) {
-            is YoutubeLink.Video -> playback.play(link.url)
+            is YoutubeLink.Video -> playback.open(link)
             null -> {}
             else -> pendingLink = link
         }

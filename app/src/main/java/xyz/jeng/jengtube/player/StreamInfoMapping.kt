@@ -7,6 +7,7 @@ import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
 import xyz.jeng.jengtube.data.best
+import xyz.jeng.jengtube.data.toPlaylists
 import xyz.jeng.jengtube.data.toVideoItems
 
 /** What the video page shows, from NewPipe's stream info. */
@@ -30,6 +31,7 @@ internal fun StreamInfo.toDetails() = VideoDetails(
     durationSeconds = duration,
     isLive = streamType == StreamType.LIVE_STREAM || streamType == StreamType.AUDIO_LIVE_STREAM,
     related = relatedItems.toVideoItems(),
+    relatedPlaylists = relatedItems.toPlaylists(),
     chapters = streamSegments.orEmpty().map { Chapter(it.title.orEmpty(), it.startTimeSeconds * 1000L, it.previewUrl) },
     // The sharpest set of preview frames YouTube offers, for the picture above the seek bar.
     storyboard = runCatching { previewFrames.orEmpty() }.getOrDefault(emptyList())

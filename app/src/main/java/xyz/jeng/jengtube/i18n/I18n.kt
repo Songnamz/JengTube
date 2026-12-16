@@ -497,4 +497,18 @@ private val TH: Map<String, String> = mapOf(
     "YouTube is limiting caption requests right now. Try again in a few minutes." to
         "ตอนนี้ YouTube จำกัดการขอคำบรรยาย ลองใหม่อีกครั้งในอีกไม่กี่นาที",
     "Settings, history, searches, blocked and hidden items, channel groups and watch time" to "การตั้งค่า ประวัติ การค้นหา รายการที่บล็อกและซ่อน กลุ่มช่อง และเวลาที่ดู",
+    // Channel tabs, playlists and mixes
+    "Shorts" to "Shorts",
+    "Releases" to "ผลงานเพลง",
+    "Posts" to "โพสต์",
+    "Nothing here yet" to "ยังไม่มีอะไรที่นี่",
+    "Couldn't load this tab" to "โหลดแท็บนี้ไม่ได้",
+    "Mix" to "มิกซ์",
+    "Mix - %s" to "มิกซ์ - %s",
+    "%s and more" to "%s และอื่นๆ",
+    "Start mix" to "เริ่มมิกซ์",
+    "YouTube has no mix for this video" to "YouTube ไม่มีมิกซ์สำหรับวิดีโอนี้",
+    "Next: %s" to "ถัดไป: %s",
+    "Loop playlist" to "เล่นเพลย์ลิสต์ซ้ำ",
+    "Leave playlist" to "ออกจากเพลย์ลิสต์",
 )

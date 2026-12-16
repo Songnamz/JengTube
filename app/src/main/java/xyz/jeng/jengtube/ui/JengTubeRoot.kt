@@ -58,7 +58,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.SearchResult
 import xyz.jeng.jengtube.data.YoutubeLink
+import xyz.jeng.jengtube.data.isMixId
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
@@ -151,16 +153,29 @@ private fun MainUi(
     val unread by unreadFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     val play: (VideoItem) -> Unit = { playback.play(it.url, it) }
+    // Mixes have no page of their own: they start playing.
+    val openPlaylist: (SearchResult.Playlist) -> Unit = { playlist ->
+        if (playlist.isMix && playlist.seedVideoId != null) {
+            playback.playMix(playlist)
+        } else {
+            playback.setExpanded(false)
+            nav.navigate("playlist/" + Uri.encode(playlist.id) + "?title=" + Uri.encode(playlist.title) + "&public=true")
+        }
+    }
     // A channel or playlist link opened with JengTube. No route yet = the screens aren't set up yet.
     LaunchedEffect(link, route != null) {
         if (link == null || route == null) return@LaunchedEffect
         when (link) {
             is YoutubeLink.Channel -> nav.navigate("channel?url=" + Uri.encode(link.url))
-            is YoutubeLink.Playlist ->
-                nav.navigate("playlist/" + Uri.encode(link.id) + "?title=" + Uri.encode(tr("Playlist")) + "&public=true")
-            is YoutubeLink.Video -> playback.play(link.url)
+            is YoutubeLink.Playlist -> openPlaylist(
+                SearchResult.Playlist(
+                    link.id, "https://www.youtube.com/playlist?list=" + link.id,
+                    if (isMixId(link.id)) tr("Mix") else tr("Playlist"), null, null, -1,
+                )
+            )
+            is YoutubeLink.Video -> playback.open(link)
         }
-        if (link !is YoutubeLink.Video && state.expanded) playback.setExpanded(false)
+        if (link is YoutubeLink.Channel && state.expanded) playback.setExpanded(false)
         onLinkOpened()
     }
 
@@ -260,8 +275,8 @@ private fun MainUi(
                         playlistId = entry.arguments?.getString("id").orEmpty(),
                         title = entry.arguments?.getString("title").orEmpty(),
                         onBack = { nav.popBackStack() },
-                        onPlay = play,
                         public = entry.arguments?.getBoolean("public") ?: false,
+                        onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
                     )
                 }
                 composable(
@@ -272,6 +287,7 @@ private fun MainUi(
                         url = entry.arguments?.getString("url").orEmpty(),
                         onBack = { nav.popBackStack() },
                         onPlay = play,
+                        onOpenPlaylist = openPlaylist,
                     )
                 }
                 composable("playlists") {
@@ -308,9 +324,7 @@ private fun MainUi(
                         onBack = { nav.popBackStack() },
                         onPlay = play,
                         onOpenChannel = { url -> nav.navigate("channel?url=" + Uri.encode(url)) },
-                        onOpenPlaylist = { id, title ->
-                            nav.navigate("playlist/" + Uri.encode(id) + "?title=" + Uri.encode(title) + "&public=true")
-                        },
+                        onOpenPlaylist = openPlaylist,
                     )
                 }
                 composable("settings") {
@@ -328,6 +342,7 @@ private fun MainUi(
         ) {
             VideoScreen(
                 playback, state,
+                onOpenPlaylist = openPlaylist,
                 onOpenChannel = { url ->
                     playback.setExpanded(false)
                     nav.navigate("channel?url=" + Uri.encode(url))

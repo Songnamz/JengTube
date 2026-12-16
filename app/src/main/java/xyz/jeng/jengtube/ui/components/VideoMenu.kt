@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.PersonOff
@@ -72,6 +73,16 @@ fun VideoMenuDropdown(item: VideoItem, expanded: Boolean, hideable: Boolean = fa
                 if (!idle) Toast.makeText(context, tr("Added to queue"), Toast.LENGTH_SHORT).show()
             },
         )
+        if (!item.isLive) {
+            DropdownMenuItem(
+                text = { Text(tr("Start mix")) },
+                leadingIcon = { Icon(Icons.Filled.Sensors, null) },
+                onClick = {
+                    onExpandedChange(false)
+                    playback.startMix(item)
+                },
+            )
+        }
         if (hideable) {
             val filter = context.appContainer.feedFilter
             DropdownMenuItem(
