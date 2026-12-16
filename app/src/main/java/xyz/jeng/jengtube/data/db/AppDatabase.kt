@@ -331,6 +331,10 @@ interface ErrorLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: ErrorLogEntry)
 
+    /** Keeps the newest 100, the ones the Error log shows. */
+    @Query("DELETE FROM error_log WHERE id NOT IN (SELECT id FROM error_log ORDER BY time DESC LIMIT 100)")
+    suspend fun trim()
+
     @Query("DELETE FROM error_log")
     suspend fun clear()
 }

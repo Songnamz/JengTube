@@ -23,11 +23,14 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import xyz.jeng.jengtube.AppContainer
 import xyz.jeng.jengtube.MainActivity
 import xyz.jeng.jengtube.R
+import xyz.jeng.jengtube.account.Channel
 import xyz.jeng.jengtube.account.NotSignedInException
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.db.UploadNotification
+import xyz.jeng.jengtube.extractor.DownloaderImpl
 import java.util.concurrent.TimeUnit
 
 /**
@@ -65,28 +68,37 @@ object UploadChecker {
 
         val channels = api.subscriptions()
         val now = System.currentTimeMillis()
-        val recent = api.feedDated(channels, perChannel = 3)
-            .filter { now - it.publishedAt.toEpochMilli() < RECENT_MS }
+        val recent = newest(container, channels).filter { now - it.publishedAt < RECENT_MS }
         if (recent.isEmpty()) return 0
 
         val firstRun = !container.settings.uploadsChecked()
-        val known = dao.existing(recent.map { it.item.id }).toSet()
-        val fresh = recent.filter { it.item.id !in known }.map {
-            UploadNotification(
-                videoId = it.item.id,
-                title = it.item.title,
-                channelName = it.item.channelName,
-                channelAvatarUrl = it.item.channelAvatarUrl,
-                thumbnailUrl = it.item.thumbnailUrl,
-                publishedAt = it.publishedAt.toEpochMilli(),
-                read = firstRun,
-            )
-        }
+        val known = dao.existing(recent.map { it.videoId }).toSet()
+        val fresh = recent.filter { it.videoId !in known }.map { it.copy(read = firstRun) }
         dao.insertAll(fresh)
         dao.deleteOlderThan(now - KEEP_MS)
         container.settings.setUploadsChecked()
         if (!firstRun && notify) post(context, fresh)
         if (firstRun) 0 else fresh.size
+    }
+
+    /** Each channel's newest videos: from the free RSS feeds, or the Data API when those don't answer. */
+    private suspend fun newest(container: AppContainer, channels: List<Channel>): List<UploadNotification> {
+        val feeds = UploadFeed.fetch(DownloaderImpl.getInstance().client, channels.map { it.id })
+        val uploads = if (feeds != null) {
+            channels.flatMap { c ->
+                feeds[c.id].orEmpty().take(3).map {
+                    UploadNotification(it.videoId, it.title, c.title, c.avatarUrl, it.thumbnailUrl, it.publishedAt, read = false)
+                }
+            }
+        } else {
+            container.account.api.feedDated(channels, perChannel = 3).map {
+                UploadNotification(
+                    it.item.id, it.item.title, it.item.channelName, it.item.channelAvatarUrl, it.item.thumbnailUrl,
+                    it.publishedAt.toEpochMilli(), read = false,
+                )
+            }
+        }
+        return uploads.sortedByDescending { it.publishedAt }.distinctBy { it.videoId }
     }
 
     private fun post(context: Context, uploads: List<UploadNotification>) {

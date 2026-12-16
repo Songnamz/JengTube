@@ -64,6 +64,9 @@ import xyz.jeng.jengtube.ui.components.VideoCard
 
 private const val SAVED_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000L
 
+/** A saved feed this new is used as it is: too many requests make YouTube refuse the phone. */
+private const val SAVED_FEED_FRESH_MS = 30 * 60 * 1000L
+
 /** YouTube category ids behind the Home tabs that can be personalized. */
 private val CATEGORY_IDS = mapOf(
     "trending_music" to setOf("10"),
@@ -158,9 +161,16 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     items = saved.items
                     note = saved.note
                     loading = false
-                    fillAvatars(category, saved.items, saveFor = null)
                     showingSaved = true
                     savedAge = System.currentTimeMillis() - saved.savedAt
+                    // Opened again soon after: no new requests (pull down for other videos). A feed with
+                    // a note is a stand-in, such as trending, so that one is still replaced.
+                    if (savedAge in 0 until SAVED_FEED_FRESH_MS && saved.note == null) {
+                        cache[category.kioskId] = saved.items to null
+                        fillAvatars(category, saved.items, saveFor = owner, savedAt = saved.savedAt)
+                        return@launch
+                    }
+                    fillAvatars(category, saved.items, saveFor = null)
                 } else if (selected == category) {
                     items = emptyList()
                     loading = true
@@ -223,7 +233,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
      * them in place (pictures first, as they're usually quicker). [saveFor]: the account whose saved
      * feed gets them too, null to save nothing.
      */
-    private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, saveFor: String?, savedNote: String? = null) {
+    private fun fillAvatars(category: HomeCategory, list: List<VideoItem>, saveFor: String?, savedNote: String? = null, savedAt: Long = System.currentTimeMillis()) {
         val needsAvatars = list.any { it.channelAvatarUrl == null }
         val needsStats = list.any { !it.isLive && (it.viewCount < 0 || it.uploadedText.isNullOrBlank()) }
         if (!needsAvatars && !needsStats) return
@@ -241,7 +251,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (current === list) return@launch
             val filled = current
             // Only the freshly fetched feed is saved (the old saved one must not overwrite it).
-            if (saveFor != null) container.homeCache.write(saveFor, category.kioskId, filled, savedNote)
+            if (saveFor != null) container.homeCache.write(saveFor, category.kioskId, filled, savedNote, savedAt)
         }
     }
 

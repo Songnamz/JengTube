@@ -56,6 +56,11 @@ jobs:
           set -o pipefail
           gradle :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
 
+      - name: Run tests
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee -a build.log
+
       - name: Check Room schemas
         run: |
           # A schema file already in git that now has a different identityHash means the tables changed
@@ -80,7 +85,7 @@ jobs:
         if: failure()
         run: |
           # Turn Kotlin/Java/Gradle errors into annotations so they show on the run's summary page.
-          { grep -E "^e: |error:|Unresolved reference" build.log | head -n 40; grep -A 30 "What went wrong" build.log | head -n 60; } > errors.txt || true
+          { grep -E "^e: |error:|Unresolved reference|Test.* FAILED|Missing class" build.log | head -n 40; grep -A 30 "What went wrong" build.log | head -n 60; } > errors.txt || true
           # One multi-line annotation (GitHub caps a step at 10 annotations).
           MSG=$(sed -e "s/%/%25/g" errors.txt | awk 1 ORS="%0A")
           echo "::error title=Build errors::${MSG}"
