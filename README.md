@@ -10,7 +10,9 @@ What JengTube does that the free YouTube app doesn't:
 
 **Watching**
 - **No ads.** Videos play through [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and Media3, so nothing from Google's ad system loads.
-- **No Shorts.** No Shorts tab, and Shorts are filtered out of every list.
+- **Shorts only where you look for them.** No Shorts menu, and they're kept out of Home, Search and Subscriptions. They're in the Shorts tab of a channel and in playlists that contain them.
+- **Whole channels.** Home, Videos, Shorts, Live, Releases (albums), Podcasts, Playlists and Posts, whichever the channel has.
+- **Playlists, albums and mixes.** They play in order in a list you can open, shuffle and loop. Mixes go on forever: from "For you", from Up next, or with Start mix on any video.
 - **Background play.** Audio keeps going with the screen off or in another app, with controls in the notification, on the lock screen and on headset buttons.
 - **Picture-in-picture** for every video.
 - **SponsorBlock.** Sponsor segments, self-promotion and "subscribe" reminders are skipped automatically, with a one-tap Undo.

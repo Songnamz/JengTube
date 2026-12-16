@@ -28,10 +28,11 @@ class PlayHistory {
         while (recentIds.size > 40) recentIds.removeFirst()
     }
 
-    /** The first queued video, else the first allowed related video that wasn't played recently. */
+    /** The first queued video, else the next one in the playlist, else the first allowed related video that wasn't played recently. */
     fun upNext(state: PlaybackUiState): VideoItem? {
         val related = state.details?.related.orEmpty().filter(allows)
         return state.queue.firstOrNull()
+            ?: state.playlist?.next
             ?: related.firstOrNull { it.id !in recentIds && !it.isLive }
             ?: related.firstOrNull { !it.isLive }
     }

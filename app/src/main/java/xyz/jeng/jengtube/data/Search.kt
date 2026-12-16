@@ -10,6 +10,7 @@ import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeSearchExtractor
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.Page
+import xyz.jeng.jengtube.i18n.tr
 
 enum class SearchType(val protoValue: Int) { VIDEOS(1), CHANNELS(2), PLAYLISTS(3) }
 enum class SearchDuration(val protoValue: Int) { ANY(0), UNDER_4(1), FROM_4_TO_20(3), OVER_20(2) }
@@ -86,8 +87,41 @@ sealed interface SearchResult {
         val videoCount: Long,
     ) : SearchResult {
         override val key get() = "p-$id"
+
+        /** YouTube's endless automatic playlists. They have no page of their own: they just play. */
+        val isMix get() = isMixId(id)
+
+        /** The video a mix starts with. */
+        val seedVideoId get() = mixSeed(id, url)
     }
 }
+
+fun isMixId(playlistId: String) = playlistId.startsWith("RD")
+
+private val VIDEO_IN_URL = Regex("[?&]v=([\\w-]{11})(?![\\w-])")
+private val VIDEO_IN_MIX_ID = Regex("^RD(?:MM|EM|AMVM)?([\\w-]{11})$")
+
+/** The video a mix is made from: named in its link, or at the end of its id. */
+fun mixSeed(id: String, url: String? = null): String? =
+    (url?.let { VIDEO_IN_URL.find(it) } ?: VIDEO_IN_MIX_ID.find(id))?.groupValues?.get(1)
+
+/** The mix YouTube makes from a video. */
+fun mixOf(video: VideoItem) = SearchResult.Playlist(
+    id = "RD" + video.id,
+    url = watchUrl(video.id) + "&list=RD" + video.id,
+    title = tr("Mix - %s", video.title),
+    thumbnailUrl = video.thumbnailUrl,
+    channelName = video.channelName.ifBlank { null }?.let { tr("%s and more", it) },
+    videoCount = -1,
+)
+
+fun InfoItem.toPlaylistOrNull(): SearchResult.Playlist? {
+    val item = this as? PlaylistInfoItem ?: return null
+    val id = Regex("[?&]list=([^&]+)").find(item.url.orEmpty())?.groupValues?.get(1) ?: return null
+    return SearchResult.Playlist(id, item.url, item.name.orEmpty(), item.thumbnails.best(), item.uploaderName, item.streamCount)
+}
+
+fun List<InfoItem>.toPlaylists(): List<SearchResult.Playlist> = mapNotNull { it.toPlaylistOrNull() }.distinctBy { it.id }
 
 data class SearchPage(val results: List<SearchResult>, val nextPage: Page?, val correctedQuery: String? = null)
 
@@ -98,10 +132,7 @@ fun List<InfoItem>.toSearchResults(): List<SearchResult> = mapNotNull { item ->
             AvatarCache.put(item.url, avatar)
             SearchResult.Channel(item.url, item.name.orEmpty(), avatar, item.subscriberCount, item.streamCount, item.description)
         }
-        is PlaylistInfoItem -> {
-            val id = Regex("[?&]list=([^&]+)").find(item.url)?.groupValues?.get(1) ?: return@mapNotNull null
-            SearchResult.Playlist(id, item.url, item.name.orEmpty(), item.thumbnails.best(), item.uploaderName, item.streamCount)
-        }
+        is PlaylistInfoItem -> item.toPlaylistOrNull()
         else -> item.toVideoItemOrNull()?.let { SearchResult.Video(it) }
     }
 }.distinctBy { it.key }

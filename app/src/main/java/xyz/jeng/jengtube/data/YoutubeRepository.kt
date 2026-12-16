@@ -6,13 +6,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.grack.nanojson.JsonObject
+import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeChannelHelper
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeChannelExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.Description
@@ -57,6 +61,13 @@ class YoutubeRepository {
 
         /** How NewPipeExtractor marks a page of live chat. */
         private const val LIVE_CHAT_PAGE = "live_chat"
+
+        /** The same for a channel's posts. */
+        private const val POSTS_PAGE = "posts"
+
+        /** What YouTube's website asks for to open these tabs of a channel. */
+        private const val HOME_TAB = "EghmZWF0dXJlZPIGBAoCMgA%3D"
+        private const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"
 
         /** Search used when a chart list is empty or unavailable in this country. */
         private val KIOSK_SEARCH = mapOf(
@@ -121,19 +132,52 @@ class YoutubeRepository {
         SearchPage(more.items.toSearchResults(), more.nextPage)
     }
 
-    /** A public playlist's videos (no sign-in needed). */
-    suspend fun playlist(id: String): List<VideoItem> = withContext(Dispatchers.IO) {
-        val url = "https://www.youtube.com/playlist?list=$id"
-        val info = PlaylistInfo.getInfo(service, url)
-        val items = info.relatedItems.toVideoItems().toMutableList()
-        var next = info.nextPage
-        while (next != null && items.size < 500) {
-            val more = PlaylistInfo.getMoreItems(service, url, next)
-            items += more.items.toVideoItems()
-            next = more.nextPage
-        }
-        items.distinctBy { it.id }
+    /** A playlist, album or mix (no sign-in needed), with its first videos. */
+    data class PlaylistPage(
+        val id: String,
+        val title: String,
+        val channelName: String?,
+        val channelUrl: String?,
+        val thumbnailUrl: String?,
+        /** -1 when unknown or endless. */
+        val videoCount: Long,
+        val description: String,
+        val videos: List<VideoItem>,
+        val nextPage: Page?,
+    )
+
+    /** Mixes are only found through a video: [seedId], or the one in the mix's id. */
+    private fun playlistUrl(id: String, seedId: String?): String {
+        val seed = if (isMixId(id)) seedId ?: mixSeed(id) else null
+        return if (seed != null) "${watchUrl(seed)}&list=$id" else "https://www.youtube.com/playlist?list=$id"
     }
+
+    suspend fun playlistPage(id: String, seedId: String? = null): PlaylistPage = withContext(Dispatchers.IO) {
+        val info = PlaylistInfo.getInfo(service, playlistUrl(id, seedId))
+        PlaylistPage(
+            id = id,
+            title = info.name.orEmpty(),
+            channelName = info.uploaderName?.ifBlank { null },
+            channelUrl = info.uploaderUrl?.ifBlank { null },
+            thumbnailUrl = info.thumbnails.best(),
+            videoCount = info.streamCount.coerceAtLeast(-1),
+            description = info.description?.plainText().orEmpty(),
+            videos = info.relatedItems.toAnyVideoItems(),
+            nextPage = info.nextPage,
+        )
+    }
+
+    suspend fun playlistMore(id: String, seedId: String?, page: Page): FeedPage = withContext(Dispatchers.IO) {
+        val more = PlaylistInfo.getMoreItems(service, playlistUrl(id, seedId), page)
+        FeedPage(more.items.toAnyVideoItems(), more.nextPage)
+    }
+
+    private fun Description.plainText(): String =
+        if (type() == Description.Type.HTML) {
+            HtmlCompat.fromHtml(content().orEmpty(), HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
+        } else {
+            content().orEmpty()
+        }
 
     suspend fun searchMore(query: String, page: Page): FeedPage = withContext(Dispatchers.IO) {
         val more = SearchInfo.getMoreItems(service, searchQuery(query), page)
@@ -148,9 +192,7 @@ class YoutubeRepository {
         val bannerUrl: String?,
         val subscriberCount: Long,
         val description: String,
-        val videos: List<VideoItem>,
-        val videosTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?,
-        val nextPage: Page?,
+        val tabs: List<ChannelTab>,
     )
 
     /** Just a channel's profile picture. */
@@ -159,18 +201,19 @@ class YoutubeRepository {
             ?.also { AvatarCache.put(url, it) }
     }
 
-    /** A channel's header and its newest videos (the Videos tab: no Shorts, no lives). */
+    /** A channel's header and which tabs it has. What's in them is loaded with [channelTab]. */
     suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
-        val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(service, url)
+        val extractor = service.getChannelExtractor(url)
+        extractor.fetchPage()
+        val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(extractor)
         val avatar = info.avatars.best(240)
         AvatarCache.put(info.url, avatar)
         AvatarCache.put(url, avatar)
-        val tab = info.tabs.firstOrNull {
-            it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS)
-        }
-        val tabInfo = tab?.let {
-            runCatching { org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(service, it) }.getOrNull()
-        }
+        // NewPipeExtractor doesn't list Home and Posts, but the answer it just got does.
+        val response = runCatching {
+            YoutubeChannelExtractor::class.java.getDeclaredField("jsonResponse").apply { isAccessible = true }
+                .get(extractor) as? JsonObject
+        }.getOrNull()
         ChannelPage(
             id = info.id,
             url = info.url,
@@ -179,10 +222,61 @@ class YoutubeRepository {
             bannerUrl = info.banners.best(),
             subscriberCount = info.subscriberCount,
             description = info.description.orEmpty(),
-            videos = tabInfo?.relatedItems.orEmpty().toVideoItems().withChannel(info.name.orEmpty(), info.url, avatar),
-            videosTab = tab,
-            nextPage = tabInfo?.nextPage,
+            tabs = ChannelPagesParser.tabsOf(info.tabs, response),
         )
+    }
+
+    /** What's in a channel's tab: the first page, or [next]. */
+    suspend fun channelTab(page: ChannelPage, tab: ChannelTab, next: Page? = null): ChannelTabPage = withContext(Dispatchers.IO) {
+        when (tab.kind) {
+            ChannelTabKind.HOME -> ChannelTabPage(
+                shelves = channelParser().home(channelResponse(page.id, HOME_TAB)).map { shelf ->
+                    shelf.copy(videos = shelf.videos.withChannel(page), shorts = shelf.shorts.withChannel(page))
+                },
+            )
+            ChannelTabKind.POSTS -> {
+                val answer = channelParser().posts(
+                    if (next == null) channelResponse(page.id, POSTS_TAB) else browseContinuation(next.id)
+                )
+                ChannelTabPage(posts = answer.posts, nextPage = answer.continuation?.let { Page(POSTS_PAGE, it) })
+            }
+            else -> {
+                val handler = tab.handler ?: return@withContext ChannelTabPage()
+                val items: List<InfoItem>
+                val more: Page?
+                if (next == null) {
+                    val info = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(service, handler)
+                    items = info.relatedItems
+                    more = info.nextPage
+                } else {
+                    val info = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(service, handler, next)
+                    items = info.items
+                    more = info.nextPage
+                }
+                val videos = if (tab.kind == ChannelTabKind.SHORTS) items.toAnyVideoItems() else items.toVideoItems()
+                ChannelTabPage(videos = videos.withChannel(page), playlists = items.toPlaylists(), nextPage = more)
+            }
+        }
+    }
+
+    private fun channelParser(): ChannelPagesParser {
+        val localization = org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization()
+        return ChannelPagesParser(service.serviceId, runCatching { service.getTimeAgoParser(localization) }.getOrNull())
+    }
+
+    private fun channelResponse(channelId: String, params: String): JsonObject = YoutubeChannelHelper.getChannelResponse(
+        channelId, params,
+        org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization(),
+        org.schabi.newpipe.extractor.NewPipe.getPreferredContentCountry(),
+    ).jsonResponse
+
+    private fun browseContinuation(token: String): JsonObject {
+        val localization = org.schabi.newpipe.extractor.NewPipe.getPreferredLocalization()
+        val country = org.schabi.newpipe.extractor.NewPipe.getPreferredContentCountry()
+        val body = com.grack.nanojson.JsonWriter.string(
+            YoutubeParsingHelper.prepareDesktopJsonBuilder(localization, country).value("continuation", token).done()
+        ).toByteArray(Charsets.UTF_8)
+        return YoutubeParsingHelper.getJsonPostResponse("browse", body, localization)
     }
 
     /**
@@ -210,17 +304,11 @@ class YoutubeRepository {
         }
     }
 
-    suspend fun channelMore(page: ChannelPage, next: Page): FeedPage = withContext(Dispatchers.IO) {
-        val tab = page.videosTab ?: return@withContext FeedPage(emptyList(), null)
-        val more = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(service, tab, next)
-        FeedPage(more.items.toVideoItems().withChannel(page.name, page.url, page.avatarUrl), more.nextPage)
-    }
-
-    private fun List<VideoItem>.withChannel(name: String, url: String, avatar: String?) = map {
+    private fun List<VideoItem>.withChannel(page: ChannelPage) = map {
         it.copy(
-            channelName = it.channelName.ifEmpty { name },
-            channelUrl = it.channelUrl ?: url,
-            channelAvatarUrl = it.channelAvatarUrl ?: avatar,
+            channelName = it.channelName.ifEmpty { page.name },
+            channelUrl = it.channelUrl ?: page.url,
+            channelAvatarUrl = it.channelAvatarUrl ?: page.avatarUrl,
         )
     }
 

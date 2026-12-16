@@ -1,5 +1,6 @@
 package xyz.jeng.jengtube.player
 
+import xyz.jeng.jengtube.data.SearchResult
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.sponsor.SkipSegment
 
@@ -19,6 +20,8 @@ data class VideoDetails(
     val related: List<VideoItem>,
     val chapters: List<Chapter> = emptyList(),
     val storyboard: Storyboard? = null,
+    /** Mixes and playlists YouTube suggests next to [related]. */
+    val relatedPlaylists: List<SearchResult.Playlist> = emptyList(),
 )
 
 data class Chapter(val title: String, val startMs: Long, val thumbnailUrl: String?)
@@ -70,6 +73,8 @@ data class PlaybackUiState(
     val upNext: VideoItem? = null,
     /** Videos the user chose with "Play next" / "Add to queue"; they play before the related ones. */
     val queue: List<VideoItem> = emptyList(),
+    /** The playlist, album or mix the current video plays in. */
+    val playlist: PlayingPlaylist? = null,
     val autoplay: Boolean = true,
     /** Repeat the current video (off again for the next video). */
     val loop: Boolean = false,
@@ -94,6 +99,8 @@ data class PlaybackUiState(
 ) {
     val hasVideo get() = url != null
     val isWeb get() = mode == PlayerMode.WEB
+    /** Something you chose comes next (queue or playlist), which plays even with autoplay off. */
+    val hasMoreInLine get() = queue.isNotEmpty() || playlist?.next != null
     val title get() = details?.title ?: preview?.title.orEmpty()
     val channelName get() = details?.channelName ?: preview?.channelName.orEmpty()
     val thumbnailUrl get() = details?.thumbnailUrl ?: preview?.thumbnailUrl

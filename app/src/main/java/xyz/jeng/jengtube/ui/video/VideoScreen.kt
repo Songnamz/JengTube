@@ -80,17 +80,24 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import xyz.jeng.jengtube.data.Format
+import xyz.jeng.jengtube.data.SearchResult
 import xyz.jeng.jengtube.ui.theme.JengRed
 import xyz.jeng.jengtube.player.PlaybackController
 import xyz.jeng.jengtube.player.PlaybackUiState
 import xyz.jeng.jengtube.ui.components.Avatar
 import xyz.jeng.jengtube.ui.components.LoadingBox
+import xyz.jeng.jengtube.ui.components.PlaylistRow
 import xyz.jeng.jengtube.ui.components.VideoRow
 import xyz.jeng.jengtube.ui.theme.Background
 import xyz.jeng.jengtube.ui.theme.Surface2
 
 @Composable
-fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenChannel: (String) -> Unit = {}) {
+fun VideoScreen(
+    controller: PlaybackController,
+    state: PlaybackUiState,
+    onOpenPlaylist: (SearchResult.Playlist) -> Unit = {},
+    onOpenChannel: (String) -> Unit = {},
+) {
     val activity = LocalActivity.current
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -151,10 +158,11 @@ fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenCh
                     onCollapse = collapse,
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 )
-                VideoDetailsList(controller, state, onOpenChannel, showMain = true, showSide = false)
+                VideoDetailsList(controller, state, onOpenChannel, onOpenPlaylist, showMain = true, showSide = false)
             }
             Column(Modifier.weight(0.36f).fillMaxHeight()) {
-                VideoDetailsList(controller, state, onOpenChannel, showMain = false, showSide = true)
+                Box(Modifier.weight(1f)) { VideoDetailsList(controller, state, onOpenChannel, onOpenPlaylist, showMain = false, showSide = true) }
+                PlaylistBar(controller, state)
             }
         }
         return
@@ -169,7 +177,8 @@ fun VideoScreen(controller: PlaybackController, state: PlaybackUiState, onOpenCh
             onCollapse = collapse,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
         )
-        VideoDetailsList(controller, state, onOpenChannel)
+        Box(Modifier.weight(1f)) { VideoDetailsList(controller, state, onOpenChannel, onOpenPlaylist) }
+        PlaylistBar(controller, state)
     }
 }
 
@@ -189,6 +198,7 @@ private fun VideoDetailsList(
     controller: PlaybackController,
     state: PlaybackUiState,
     onOpenChannel: (String) -> Unit,
+    onOpenPlaylist: (SearchResult.Playlist) -> Unit,
     // Wide screens show the details ([showMain]) and the queue and Up next ([showSide]) side by side.
     showMain: Boolean = true,
     showSide: Boolean = true,
@@ -499,7 +509,7 @@ private fun VideoDetailsList(
                     thumbnailUrl = item.thumbnailUrl,
                     durationSeconds = item.durationSeconds,
                     isLive = item.isLive,
-                    onClick = { controller.play(item.url, item) },
+                    onClick = { controller.play(item.url, item, keepPlaylist = true) },
                     trailing = {
                         Column {
                             IconButton(
@@ -538,9 +548,17 @@ private fun VideoDetailsList(
                 }
             }
             val queued = state.queue.map { it.id }.toSet()
-            val upNext = state.upNext?.takeIf { it.id !in queued }
+            // The next video of a playlist is in the bar below; here are the ones outside it.
+            val upNext = state.upNext?.takeIf { it.id !in queued && it.id != state.playlist?.next?.id }
             val ordered = listOfNotNull(upNext) + details.related.filter { it.id != upNext?.id && it.id !in queued }
-            items(ordered, key = { "rel-" + it.id }) { item ->
+            // Mixes and playlists sit under the first video, like on YouTube.
+            items(ordered.take(1), key = { "rel-" + it.id }) { item ->
+                VideoRow(item, hideable = true) { controller.play(item.url, item) }
+            }
+            items(details.relatedPlaylists, key = { "rel-" + it.key }) { playlist ->
+                PlaylistRow(playlist) { onOpenPlaylist(playlist) }
+            }
+            items(ordered.drop(1), key = { "rel-" + it.id }) { item ->
                 VideoRow(item, hideable = true) { controller.play(item.url, item) }
             }
         }

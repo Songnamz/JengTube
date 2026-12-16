@@ -54,13 +54,30 @@ import xyz.jeng.jengtube.AppContainer
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.account.AccountState
 import xyz.jeng.jengtube.data.HomeCategory
+import xyz.jeng.jengtube.data.SearchResult
 import xyz.jeng.jengtube.data.VideoItem
 import xyz.jeng.jengtube.data.YoutubeRepository
+import xyz.jeng.jengtube.data.mixOf
 import xyz.jeng.jengtube.data.db.ErrorLogEntry
 import xyz.jeng.jengtube.ui.components.LoadingBox
 import xyz.jeng.jengtube.ui.components.MainTopBar
 import xyz.jeng.jengtube.ui.components.MessageBox
+import xyz.jeng.jengtube.ui.components.MixCard
 import xyz.jeng.jengtube.ui.components.VideoCard
+
+/** Mixes in "For you": the first after a few videos, the others further apart. */
+private const val HOME_MIXES = 4
+private const val FIRST_MIX_AT = 3
+private const val VIDEOS_BETWEEN_MIXES = 8
+
+private fun withMixes(videos: List<VideoItem>, mixes: List<SearchResult.Playlist>): List<SearchResult> = buildList {
+    videos.forEachIndexed { i, video ->
+        if (i >= FIRST_MIX_AT && (i - FIRST_MIX_AT) % VIDEOS_BETWEEN_MIXES == 0) {
+            mixes.getOrNull((i - FIRST_MIX_AT) / VIDEOS_BETWEEN_MIXES)?.let { add(it) }
+        }
+        add(SearchResult.Video(video))
+    }
+}
 
 private const val SAVED_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000L
 
@@ -91,6 +108,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         private set
     /** Shown above the feed, e.g. why "For you" shows trending instead. */
     var note by mutableStateOf<String?>(null)
+        private set
+
+    /** Mixes made from videos you watched, shown among the videos of "For you". */
+    var mixes by mutableStateOf<List<SearchResult.Playlist>>(emptyList())
         private set
 
     /** Goes up whenever a new feed replaces the list, so the screen jumps back to the top. */
@@ -136,6 +157,15 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refresh() = load(selected, refresh = true)
 
+    /** Other mixes each time. They need no request until one is opened. */
+    private suspend fun pickMixes() {
+        mixes = container.watchHistory.all().first()
+            .filter { it.durationSeconds > 60 && it.title.isNotBlank() }
+            .distinctBy { it.videoId }.take(40)
+            .distinctBy { it.channelName }
+            .shuffled().take(HOME_MIXES).map { mixOf(it.toVideoItem()) }
+    }
+
     private fun load(category: HomeCategory, refresh: Boolean = false) {
         val cached = cache[category.kioskId]
         if (cached != null && !refresh) {
@@ -149,6 +179,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         error = null
         if (category.kioskId == YoutubeRepository.FOR_YOU && selected == category) rememberShown(items)
         val version = accountVersion
+        if (category.kioskId == YoutubeRepository.FOR_YOU) viewModelScope.launch { pickMixes() }
         viewModelScope.launch {
             val owner = container.watchHistory.owner()
             // Show the feed saved last time right away, then load a fresh one.
@@ -425,7 +456,14 @@ fun HomeScreen(onPlay: (VideoItem) -> Unit, onSearch: () -> Unit, onSettings: ()
                                     )
                                 }
                             }
-                            items(shown, key = { it.id }) { item -> VideoCard(item, hideable = true) { onPlay(item) } }
+                            val feed = if (forYou) withMixes(shown, vm.mixes) else shown.map { SearchResult.Video(it) }
+                            items(feed, key = { it.key }) { entry ->
+                                if (entry is SearchResult.Playlist) {
+                                    MixCard(entry) { container.playback.playMix(entry) }
+                                } else if (entry is SearchResult.Video) {
+                                    VideoCard(entry.item, hideable = true) { onPlay(entry.item) }
+                                }
+                            }
                         }
                     }
                 }
