@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,8 @@ import xyz.jeng.jengtube.data.db.ErrorLogDao
 import xyz.jeng.jengtube.data.db.ErrorLogEntry
 import xyz.jeng.jengtube.data.videoIdOf
 import xyz.jeng.jengtube.extractor.DownloaderImpl
+import xyz.jeng.jengtube.player.NetworkStatus
+import xyz.jeng.jengtube.player.isDroppedConnection
 import java.io.File
 import java.io.FileOutputStream
 
@@ -65,6 +68,10 @@ class Downloads(
         private const val CHANNEL = "downloads"
         const val NOTIFICATION_ID = 7301
         val QUALITIES = listOf("1080p", "720p", "480p", "360p", "240p", "144p")
+        /** Waits between tries after the connection dropped (starting over whenever some data came in). */
+        private val RETRY_DELAYS_MS = longArrayOf(2_000, 5_000, 15_000, 30_000, 60_000)
+        /** Stop waiting for the internet to come back after this long. */
+        private const val OFFLINE_WAIT_MS = 30 * 60_000L
         private val POST_BODY = byteArrayOf(0x78, 0)
     }
 
@@ -72,6 +79,7 @@ class Downloads(
     private val queue = Channel<String>(Channel.UNLIMITED)
     private val client: OkHttpClient get() = DownloaderImpl.getInstance().client
     private var current: Pair<String, Job>? = null
+    private val network by lazy { NetworkStatus(context) }
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running
@@ -210,14 +218,7 @@ class Downloads(
             try {
                 dao.status(downloadId, DownloadEntry.DOWNLOADING)
                 notifyProgress(entry.title, 0f)
-                val file = try {
-                    download(entry)
-                } catch (e: ForbiddenException) {
-                    // The links went stale or were refused: start over once with fresh ones
-                    // (a fresh link can be another format, so the partial files can't be continued).
-                    filesOf(entry).forEach { it.delete() }
-                    download(entry)
-                }
+                val file = downloadWithRetries(entry)
                 val size = file.length()
                 val saved = if (entry.audioOnly) publishAudio(file, entry) ?: file.absolutePath else file.absolutePath
                 dao.finish(downloadId, saved, size)
@@ -245,9 +246,40 @@ class Downloads(
         }
     }
 
-    private suspend fun download(entry: DownloadEntry): File {
-        // Stream links expire after a few hours: always ask YouTube for fresh ones.
-        val info = repo.streamInfo(entry.url, fresh = true)
+    /** Downloads [entry]; when the connection drops, waits for it and carries on where it stopped. */
+    private suspend fun downloadWithRetries(entry: DownloadEntry): File {
+        var info: StreamInfo? = null
+        var linksRefreshed = false
+        var failures = 0
+        while (true) {
+            val before = bytesOnDisk(entry)
+            try {
+                // Stream links expire after a few hours: always start with fresh ones. The same ones are
+                // used after a dropped connection, so a partial file continues in the same format.
+                val links = info ?: repo.streamInfo(entry.url, fresh = true).also { info = it }
+                return download(entry, links)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ForbiddenException) {
+                // The links went stale or were refused: start over once with fresh ones
+                // (a fresh link can be another format, so the partial files can't be continued).
+                if (linksRefreshed) throw e
+                linksRefreshed = true
+                info = null
+                filesOf(entry).forEach { it.delete() }
+            } catch (e: Exception) {
+                if (!isDroppedConnection(e)) throw e
+                if (bytesOnDisk(entry) > before) failures = 0
+                if (failures >= RETRY_DELAYS_MS.size) throw e
+                delay(RETRY_DELAYS_MS[failures++])
+                if (!network.awaitUsable(OFFLINE_WAIT_MS)) throw e
+            }
+        }
+    }
+
+    private fun bytesOnDisk(entry: DownloadEntry) = filesOf(entry).sumOf { it.length() }
+
+    private suspend fun download(entry: DownloadEntry, info: StreamInfo): File {
         if (info.duration <= 0 && info.streamType.name.contains("LIVE")) throw IllegalStateException(tr("Live streams can't be downloaded"))
         val audio = bestAudio(info) ?: throw IllegalStateException(tr("No downloadable audio for this video"))
 

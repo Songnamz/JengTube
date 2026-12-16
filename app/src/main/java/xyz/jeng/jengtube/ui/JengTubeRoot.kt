@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import xyz.jeng.jengtube.appContainer
 import xyz.jeng.jengtube.data.VideoItem
+import xyz.jeng.jengtube.data.YoutubeLink
 import xyz.jeng.jengtube.data.db.WatchHistoryEntry
 import xyz.jeng.jengtube.ui.home.HomeScreen
 import xyz.jeng.jengtube.ui.library.PlaylistScreen
@@ -105,7 +107,7 @@ private fun WatchHistoryEntry.toPreview() = VideoItem(
 )
 
 @Composable
-fun JengTubeRoot(inPictureInPicture: Boolean) {
+fun JengTubeRoot(inPictureInPicture: Boolean, link: YoutubeLink? = null, onLinkOpened: () -> Unit = {}) {
     val playback = LocalContext.current.appContainer.playback
     val state by playback.state.collectAsStateWithLifecycle()
 
@@ -124,7 +126,7 @@ fun JengTubeRoot(inPictureInPicture: Boolean) {
                     }
                 }
             } else {
-                MainUi(playback, state, nav)
+                MainUi(playback, state, nav, link, onLinkOpened)
             }
             // Always the same composable while a web video plays: the WebView never leaves the window.
             if (state.isWeb) WebPlayerHost(playback.web.view(), webSlots)
@@ -137,6 +139,8 @@ private fun MainUi(
     playback: xyz.jeng.jengtube.player.PlaybackController,
     state: xyz.jeng.jengtube.player.PlaybackUiState,
     nav: androidx.navigation.NavHostController,
+    link: YoutubeLink?,
+    onLinkOpened: () -> Unit,
 ) {
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -147,6 +151,19 @@ private fun MainUi(
     val unread by unreadFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     val play: (VideoItem) -> Unit = { playback.play(it.url, it) }
+    // A channel or playlist link opened with JengTube. No route yet = the screens aren't set up yet.
+    LaunchedEffect(link, route != null) {
+        if (link == null || route == null) return@LaunchedEffect
+        when (link) {
+            is YoutubeLink.Channel -> nav.navigate("channel?url=" + Uri.encode(link.url))
+            is YoutubeLink.Playlist ->
+                nav.navigate("playlist/" + Uri.encode(link.id) + "?title=" + Uri.encode(tr("Playlist")) + "&public=true")
+            is YoutubeLink.Video -> playback.play(link.url)
+        }
+        if (link !is YoutubeLink.Video && state.expanded) playback.setExpanded(false)
+        onLinkOpened()
+    }
+
     val openSearch = { nav.navigate("search") }
     val openSettings = { nav.navigate("settings") }
 

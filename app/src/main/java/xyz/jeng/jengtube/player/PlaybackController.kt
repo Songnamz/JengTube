@@ -119,6 +119,8 @@ class PlaybackController(
     private var currentInfo: StreamInfo? = null
     private var session: MediaSession? = null
     private var autoplay = true
+    /** The quality you picked, and for which video: kept when that video's links are fetched again. */
+    private var pickedQuality: Pair<String?, String>? = null
     /** The caption track built into the current media source (captions load only once you pick one). */
     private var captionInSource: CaptionOption? = null
     /** The next [play] skips saved stream info ([retry]). */
@@ -524,7 +526,9 @@ class PlaybackController(
             currentInfo = info
             val details = info.toDetails()
             val qualities = StreamSelector.qualityOptions(info)
-            val quality = StreamSelector.defaultQuality(qualities, settings.current().defaultQuality)
+            val picked = pickedQuality?.takeIf { it.first == videoId }?.second
+            val quality = qualities.firstOrNull { it.label == picked }
+                ?: StreamSelector.defaultQuality(qualities, settings.current().defaultQuality)
             val captions = StreamSelector.captionOptions(info)
             // The caption language you picked last time, if this video has it.
             val caption = preferredCaptionLang?.let { lang ->
@@ -845,6 +849,7 @@ class PlaybackController(
         if (option == _state.value.selectedQuality || _state.value.isWeb) return
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
+        pickedQuality = _state.value.videoId to option.label
         _state.update { it.copy(selectedQuality = option) }
         scope.launch {
             try {
@@ -853,6 +858,8 @@ class PlaybackController(
                         info, option.stream, StreamSelector.bestAudio(info), listOfNotNull(captionInSource), info.toMetadata()
                     )
                 }
+                // Another video, fresh links, the web player or another quality came first.
+                if (currentInfo !== info || _state.value.isWeb || _state.value.selectedQuality != option) return@launch
                 player.setMediaSource(source, position)
                 player.prepare()
                 player.playWhenReady = wasPlaying
@@ -898,7 +905,7 @@ class PlaybackController(
                 val source = withContext(Dispatchers.IO) {
                     MediaSourceBuilder.build(info, video, StreamSelector.bestAudio(info), listOf(option), info.toMetadata())
                 }
-                if (currentInfo !== info) return@launch
+                if (currentInfo !== info || _state.value.isWeb) return@launch
                 captionInSource = option
                 player.setMediaSource(source, position)
                 player.prepare()

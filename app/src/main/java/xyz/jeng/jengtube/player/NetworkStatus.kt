@@ -45,6 +45,13 @@ class NetworkStatus(context: Context) {
         withTimeoutOrNull(timeoutMs) { usable.first { it } } != null
 }
 
+/** [isConnectionProblem], or the connection broke off while data was coming in. */
+internal fun isDroppedConnection(error: Throwable): Boolean =
+    isConnectionProblem(error) || generateSequence(error) { it.cause }.take(10).any {
+        it is java.net.ProtocolException || it is java.io.EOFException || it is javax.net.ssl.SSLException ||
+            it.javaClass.simpleName == "StreamResetException" // OkHttp's, for HTTP/2
+    }
+
 /** The connection failed (no internet, DNS, timeout), rather than YouTube refusing or a bug. */
 internal fun isConnectionProblem(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.take(10).any {

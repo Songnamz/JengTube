@@ -26,7 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import kotlinx.coroutines.launch
 import xyz.jeng.jengtube.data.settings.AppSettings
-import xyz.jeng.jengtube.data.videoIdOf
+import xyz.jeng.jengtube.data.YoutubeLink
 import xyz.jeng.jengtube.ui.JengTubeRoot
 import xyz.jeng.jengtube.ui.theme.JengTubeTheme
 
@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
     private val playback get() = appContainer.playback
     private var inPip by mutableStateOf(false)
     private var settings = AppSettings()
+    /** A channel or playlist link to open, until the screens have opened it. */
+    private var pendingLink by mutableStateOf<YoutubeLink?>(null)
 
     // Google's account picker / consent screen for signing in.
     private val googleConsent =
@@ -100,7 +102,7 @@ class MainActivity : ComponentActivity() {
             JengTubeTheme {
                 // The Surface gives all text the theme's light content color (was black outside Scaffolds).
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    JengTubeRoot(inPictureInPicture = inPip)
+                    JengTubeRoot(inPictureInPicture = inPip, link = pendingLink, onLinkOpened = { pendingLink = null })
                     if (!inPip) xyz.jeng.jengtube.update.UpdateDialog(appContainer.updater)
                 }
             }
@@ -137,7 +139,11 @@ class MainActivity : ComponentActivity() {
             }
             else -> null
         }
-        if (url != null && videoIdOf(url) != null) playback.play(url)
+        when (val link = url?.let { YoutubeLink.of(it) }) {
+            is YoutubeLink.Video -> playback.play(link.url)
+            null -> {}
+            else -> pendingLink = link
+        }
     }
 
     private fun askNotificationPermission() {

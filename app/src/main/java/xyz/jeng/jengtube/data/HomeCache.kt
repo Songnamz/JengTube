@@ -29,10 +29,10 @@ class HomeCache(private val dir: File) {
         }.getOrNull()
     }
 
-    suspend fun write(account: String, key: String, items: List<VideoItem>, note: String?) = withContext(Dispatchers.IO) {
+    suspend fun write(account: String, key: String, items: List<VideoItem>, note: String?, savedAt: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
         runCatching {
             val json = JSONObject()
-                .put("savedAt", System.currentTimeMillis())
+                .put("savedAt", savedAt)
                 .put("note", note ?: "")
                 .put("items", JSONArray().apply { items.forEach { put(it.toJson()) } })
             val f = file(account, key)

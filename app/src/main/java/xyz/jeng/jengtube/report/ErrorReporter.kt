@@ -51,6 +51,7 @@ class ErrorReporter(
     fun start() {
         scope.launch {
             importCrash()
+            runCatching { dao.trim() }
             if (prefs.getInt("version", 0) != BuildConfig.VERSION_CODE) {
                 // First run of this version: what's in the log happened in an older one and may be
                 // fixed already. It used to be sent as if this version had done it (#34-#38).

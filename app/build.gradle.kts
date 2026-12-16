@@ -60,6 +60,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.all {
+            // Say in the CI log which check failed and why.
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+        }
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -131,4 +138,9 @@ dependencies {
     // Compose, Media3 and the other libraries ship precompiled-code profiles, but only the Play Store
     // applies them. This applies them on a sideloaded install too: faster start-up and smoother scrolling.
     implementation(libs.androidx.profileinstaller)
+
+    // Tests run on the build machine (gradle :app:testDebugUnitTest); Robolectric stands in for Android.
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
