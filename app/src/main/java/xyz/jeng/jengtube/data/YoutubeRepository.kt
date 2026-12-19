@@ -55,6 +55,22 @@ data class CommentsPage(
 class YoutubeRepository {
     companion object {
         const val FOR_YOU = "for_you"
+        const val THAI_HITS = "thai_hits"
+
+        /**
+         * Searches behind "Thai Hits" (YouTube has no Thai music chart in the app's lists): the
+         * most-viewed Thai songs of this month and of this year, pop and luk thung.
+         */
+        private val THAI_HITS_SEARCHES = listOf(
+            "เพลงไทย" to SearchUploadDate.MONTH,
+            "เพลงใหม่ MV" to SearchUploadDate.MONTH,
+            "เพลงลูกทุ่ง" to SearchUploadDate.MONTH,
+            "เพลงฮิต" to SearchUploadDate.YEAR,
+            "เพลงไทย MV" to SearchUploadDate.YEAR,
+            "เพลงลูกทุ่ง" to SearchUploadDate.YEAR,
+        )
+
+        private val THAI_LETTERS = Regex("[\u0E00-\u0E7F]")
 
         /** How long a video's fetched streams are reused. YouTube's links last about 6 hours. */
         private const val STREAM_INFO_TTL_MS = 60 * 60 * 1000L
@@ -83,6 +99,7 @@ class YoutubeRepository {
 
     val homeCategories = listOf(
         HomeCategory(FOR_YOU, tr("For you")),
+        HomeCategory(THAI_HITS, tr("Thai Hits")),
         HomeCategory("trending_music", tr("Music")),
         HomeCategory("trending_gaming", tr("Gaming")),
         HomeCategory("trending_movies_and_shows", tr("Movies & shows")),
@@ -314,6 +331,37 @@ class YoutubeRepository {
 
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank()) emptyList() else service.suggestionExtractor.suggestionList(query)
+    }
+
+    /**
+     * Popular Thai songs: the most-viewed song-length Thai videos of this month, then of this year,
+     * most views first. Medleys, live streams and shorts are left out.
+     */
+    suspend fun thaiHits(): List<VideoItem> = withContext(Dispatchers.IO) {
+        val pages = THAI_HITS_SEARCHES.map { (query, date) ->
+            async {
+                runCatching {
+                    search(query, SearchFilters(uploadDate = date, sort = SearchSort.VIEWS)).results
+                        .filterIsInstance<SearchResult.Video>()
+                        .map { it.item }
+                        .filter { !it.isLive && it.durationSeconds in 100..600 && THAI_LETTERS.containsMatchIn(it.title + it.channelName) }
+                }
+            }
+        }.map { it.await() }
+        val found = pages.mapNotNull { it.getOrNull() }
+        if (found.isEmpty()) throw pages.first().exceptionOrNull() ?: IllegalStateException("No Thai hits right now")
+        val (month, year) = found.withIndex().partition { (i, _) -> THAI_HITS_SEARCHES[i].second == SearchUploadDate.MONTH }
+        val recent = month.flatMap { it.value }.distinctBy { it.id }.sortedByDescending { it.viewCount }
+        val ids = recent.map { it.id }.toHashSet()
+        val older = year.flatMap { it.value }.distinctBy { it.id }.filter { it.id !in ids }.sortedByDescending { it.viewCount }
+        // Two of this month's for each of this year's, so new hits stay near the top.
+        val mixed = ArrayList<VideoItem>(recent.size + older.size)
+        val r = recent.iterator(); val o = older.iterator()
+        while (r.hasNext() || o.hasNext()) {
+            repeat(2) { if (r.hasNext()) mixed += r.next() }
+            if (o.hasNext()) mixed += o.next()
+        }
+        mixed
     }
 
     /**

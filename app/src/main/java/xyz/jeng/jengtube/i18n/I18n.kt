@@ -62,6 +62,7 @@ private val TH: Map<String, String> = mapOf(
     "Settings" to "การตั้งค่า",
     "Back" to "กลับ",
     "For you" to "สำหรับคุณ",
+    "Thai Hits" to "เพลงฮิตไทย",
     "Music" to "เพลง",
     "Gaming" to "เกม",
     "Movies & shows" to "ภาพยนตร์และรายการ",

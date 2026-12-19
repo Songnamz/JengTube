@@ -246,6 +246,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     /** A category tab: your own picks first when signed in, then YouTube's trending list. */
     private suspend fun categoryFeed(kioskId: String): Pair<List<VideoItem>, String?> {
+        if (kioskId == YoutubeRepository.THAI_HITS) return repo.thaiHits() to null
         val personal = personalCategory(kioskId)
         val trending = runCatching { repo.kiosk(kioskId).items }
         if (personal == null) return trending.getOrThrow() to null
