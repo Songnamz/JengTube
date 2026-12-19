@@ -27,6 +27,17 @@ class WebViewPlayer(
     private var buffering = true
     private var speed = 1f
 
+    /**
+     * Whether the app or you asked for playback: unlike the page's own paused state, Chromium pausing
+     * the video by itself doesn't change it. A page that flips between play and pause while stuck kept
+     * resetting the "stuck" count (#49).
+     */
+    var wantsToPlay = false
+        private set
+
+    /** The position the page last reported, without extrapolation. */
+    val pagePositionMs: Long get() = positionMs
+
     private val commands = Player.Commands.Builder()
         .addAll(
             COMMAND_PLAY_PAUSE,
@@ -47,6 +58,7 @@ class WebViewPlayer(
     fun setMedia(item: MediaItem?) {
         mediaItem = item
         paused = item == null
+        wantsToPlay = item != null
         positionMs = 0
         durationMs = C.TIME_UNSET
         ended = false
@@ -55,9 +67,14 @@ class WebViewPlayer(
     }
 
     /** Called (on the main thread) with the page's state every 500 ms. */
-    fun onPageState(isPaused: Boolean, positionSec: Double, durationSec: Double, isEnded: Boolean, isBuffering: Boolean) {
+    fun onPageState(
+        isPaused: Boolean, positionSec: Double, durationSec: Double, isEnded: Boolean, isBuffering: Boolean,
+        userPaused: Boolean = false,
+    ) {
         if (mediaItem == null) return
         paused = isPaused
+        // Paused or played in the page itself (a tap on the video).
+        if (userPaused) wantsToPlay = false else if (!isPaused) wantsToPlay = true
         positionMs = (positionSec * 1000).toLong()
         durationMs = if (durationSec > 0) (durationSec * 1000).toLong() else C.TIME_UNSET
         ended = isEnded
@@ -114,6 +131,7 @@ class WebViewPlayer(
             report("app ${if (playWhenReady) "play" else "pause"} request from $caller")
         }
         paused = !playWhenReady
+        wantsToPlay = playWhenReady
         runJs(if (playWhenReady) "window.jt && jt.play()" else "window.jt && jt.pause()")
         return Futures.immediateVoidFuture()
     }
@@ -136,6 +154,7 @@ class WebViewPlayer(
 
     override fun handleStop(): ListenableFuture<*> {
         paused = true
+        wantsToPlay = false
         runJs("window.jt && jt.pause()")
         return Futures.immediateVoidFuture()
     }

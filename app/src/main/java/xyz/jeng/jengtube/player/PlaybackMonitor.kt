@@ -40,6 +40,8 @@ class PlaybackMonitor(
     private var stalledSeconds = 0
     /** Seconds in a row that the web player was meant to play but stayed loading. */
     private var webStuckSeconds = 0
+    /** The web page's position at the last check, to tell whether it moved. */
+    private var lastWebPositionMs = -1L
     private var inCall = false
     private var tick = 0
 
@@ -56,6 +58,7 @@ class PlaybackMonitor(
     /** A new video or engine: count from zero again. */
     fun resetWebStuck() {
         webStuckSeconds = 0
+        lastWebPositionMs = -1
     }
 
     private fun check(audioManager: AudioManager) {
@@ -96,13 +99,22 @@ class PlaybackMonitor(
 
     // The web page sometimes never gets as far as a video (seen: 70 s of loading until the user
     // minimized).
+    // Counted while you want it to play and the page's position doesn't move, whatever the page says
+    // about playing or pausing: a stuck page flipping between the two reset the count each time, so it
+    // was never reloaded (#49).
     private fun checkWebStuck(s: PlaybackUiState) {
         if (!s.isWeb || !s.hasVideo || s.error != null) {
             webStuckSeconds = 0
+            lastWebPositionMs = -1
             return
         }
         val w = web().player
-        if (w.playWhenReady && w.playbackState == Player.STATE_BUFFERING) {
+        val position = w.pagePositionMs
+        val moved = position != lastWebPositionMs
+        lastWebPositionMs = position
+        val stuck = w.wantsToPlay && !moved &&
+            w.playbackState != Player.STATE_ENDED && w.playbackState != Player.STATE_IDLE
+        if (stuck) {
             if (++webStuckSeconds == WEB_STUCK_SECONDS) {
                 webStuckSeconds = 0
                 onWebStuck()

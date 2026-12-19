@@ -162,7 +162,11 @@ class WebPlayer(
         if (ad || movedOnReported) return
         // Ignore the old page still reporting while the new one loads.
         if (android.os.SystemClock.elapsedRealtime() - loadedAt < 4_000) return
-        val pageId = url?.let { android.net.Uri.parse(it).getQueryParameter("v") } ?: return
+        // "about:blank" and other opaque URIs have no query: getQueryParameter throws on them.
+        val pageId = url?.let { android.net.Uri.parse(it) }
+            ?.takeIf { it.isHierarchical }
+            ?.let { runCatching { it.getQueryParameter("v") }.getOrNull() }
+            ?: return
         if (pageId != expected) {
             movedOnReported = true
             onPageVideoChanged()
@@ -181,11 +185,16 @@ class WebPlayer(
         }
 
         @JavascriptInterface
-        fun onState(paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean, url: String?) {
+        fun onState(
+            paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean,
+            url: String?, userPaused: Boolean,
+        ) {
             main.post {
                 checkMovedOn(url, ad)
                 // During an ad, report "buffering" so the notification doesn't show the ad's timeline.
-                player.onPageState(paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad)
+                player.onPageState(
+                    paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad, userPaused,
+                )
             }
         }
     }
@@ -199,8 +208,11 @@ class WebPlayer(
  */
 private class AlwaysVisibleWebView(context: Context) : WebView(context) {
     override fun onWindowVisibilityChanged(visibility: Int) {
-        // GONE means the view is being torn down; anything else is reported as VISIBLE.
-        super.onWindowVisibilityChanged(if (visibility == android.view.View.GONE) visibility else android.view.View.VISIBLE)
+        // Android reports GONE for a stopped activity too (app in the background, screen off), not only
+        // when the view is torn down (that comes as a detach). Passing it on let Chromium treat the page
+        // as hidden, and it then paused the video each time it had to load more, so the web player stuck
+        // in the background (#44, #49). Only a view that's no longer attached passes it on.
+        super.onWindowVisibilityChanged(if (isAttachedToWindow) android.view.View.VISIBLE else visibility)
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {

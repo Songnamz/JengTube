@@ -60,6 +60,12 @@ private const val MAX_LINK_REFRESHES = 2
 /** Links that worked this long count as good: a 403 after that starts the count again. */
 private const val LINKS_WORKED_MS = 2 * 60_000L
 
+/** Reloads of a stuck web page for one video, before giving up on it. */
+private const val MAX_WEB_RECOVERIES = 5
+
+/** Links refused this long before they expire weren't stale: fresh ones get refused the same way. */
+private const val FRESH_LINKS_MINUTES = 60
+
 /** A video YouTube refused with a 403 goes straight to the web player for this long. */
 private const val REMEMBER_403_MS = 24 * 3600_000L
 
@@ -109,6 +115,8 @@ class PlaybackController(
     /** Fresh stream links fetched in a row after 403s for the current video, and when the last were. */
     private var linkRefreshes = 0
     private var linksRefreshedAt = 0L
+    /** YouTube refused the current video's native streams: trying native again can't help. */
+    private var nativeRefused = false
 
     private val network = NetworkStatus(context)
     /** Failed connections in a row for the current video, while the phone was online. */
@@ -263,6 +271,17 @@ class PlaybackController(
         ) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - linksRefreshedAt > LINKS_WORKED_MS) linkRefreshes = 0
+            if (isTokenRefusal(error, position)) {
+                // YouTube now wants a token the visionOS links can't carry and refuses them after about
+                // a minute of video (NewPipe #13824). Fresh links were refused at the same spot within
+                // seconds, so they only made the gap longer (#44, #47, #48): go to the web player now.
+                diag("native player got $message after ${position / 1000} s with links that don't expire soon: " +
+                    "YouTube wants a token for them, switching to the web player")
+                nativeRefused = true
+                savePosition()
+                fallbackToWeb(reason = message, remember = true, startMs = position)
+                return
+            }
             if (linkRefreshes < MAX_LINK_REFRESHES) {
                 linkRefreshes++
                 linksRefreshedAt = now
@@ -280,19 +299,37 @@ class PlaybackController(
             }
         }
         logError("playback", error, message, details = refusedRequest(error, position))
+        val refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        if (refused) nativeRefused = true
         when {
             s.offline -> _state.update { it.copy(error = "The downloaded file couldn't play: $message", loading = false) }
             // Remember videos YouTube refuses to serve us (HTTP 403 etc.).
-            s.videoId != null -> fallbackToWeb(reason = message, remember = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+            s.videoId != null -> fallbackToWeb(reason = message, remember = refused, startMs = position.takeIf { it > 0 })
             else -> _state.update { it.copy(error = message, loading = false) }
         }
     }
 
+    /**
+     * A 403 on a visionOS link well before it expires, once the video has been playing: YouTube's token
+     * check, not stale links (see [onNativeError]).
+     */
+    private fun isTokenRefusal(error: Throwable, positionMs: Long): Boolean {
+        if (positionMs < 20_000) return false
+        val uri = refusedUri(error) ?: return false
+        fun param(name: String) = runCatching { uri.getQueryParameter(name) }.getOrNull()
+        if (param("c") != "VISIONOS") return false
+        val minutesLeft = param("expire")?.toLongOrNull()?.let { (it - System.currentTimeMillis() / 1000) / 60 } ?: return false
+        return minutesLeft > FRESH_LINKS_MINUTES
+    }
+
+    private fun refusedUri(error: Throwable): Uri? =
+        generateSequence(error) { it.cause }.take(10)
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+            ?.dataSpec?.uri?.takeIf { it.isHierarchical }
+
     /** Which request the server refused, for the error report (no address or signature in it). */
     private fun refusedRequest(error: Throwable, positionMs: Long): String {
-        val refused = generateSequence(error) { it.cause }.take(10)
-            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull() ?: return ""
-        val uri = refused.dataSpec.uri
+        val uri = refusedUri(error) ?: return ""
         fun param(name: String) = runCatching { uri.getQueryParameter(name) }.getOrNull() ?: "?"
         val minutesLeft = param("expire").toLongOrNull()?.let { (it - System.currentTimeMillis() / 1000) / 60 }
         return "\nRefused request: client=${param("c")} itag=${param("itag")} links expire in ${minutesLeft ?: "?"} min, " +
@@ -406,16 +443,17 @@ class PlaybackController(
         }
         diagnostics.markProblem()
         webRecoveries++
-        when (webRecoveries) {
-            1 -> {
-                diag("web player stuck loading for $WEB_STUCK_SECONDS s (${diagnostics.where(s)}): reloading the page")
-                web.load(videoId, web.player.currentPosition / 1000, s.toMetadata())
-            }
-            2 -> {
+        when {
+            // Once, unless YouTube already refused this video's native streams: then only the page can play it.
+            webRecoveries == 2 && !nativeRefused -> {
                 diag("web player still stuck after reloading: trying the native player again")
                 tryNative()
             }
-            else -> diag("web player stuck again (recovery already tried for this video)")
+            webRecoveries <= MAX_WEB_RECOVERIES -> {
+                diag("web player stuck for $WEB_STUCK_SECONDS s (${diagnostics.where(s)}): reloading the page ($webRecoveries of $MAX_WEB_RECOVERIES)")
+                web.load(videoId, web.player.pagePositionMs / 1000, s.toMetadata())
+            }
+            else -> diag("web player stuck again (gave up reloading it for this video)")
         }
         diagnostics.saveSoon("stall-diagnostics") { "Web player stuck loading ${diagnostics.where(_state.value)}" }
     }
@@ -452,6 +490,7 @@ class PlaybackController(
         webRecoveries = 0
         monitor?.resetWebStuck()
         linkRefreshes = 0
+        nativeRefused = false
         networkRetries = 0
         positions.linkStartMs = startTimeOf(url)
         val playlist = if (keepPlaylist) current.playlist?.at(videoId) else null
@@ -484,6 +523,7 @@ class PlaybackController(
             if (local != null) {
                 loadOffline(local, videoId!!, url)
             } else if (videoId != null && fallbacks.contains(videoId, System.currentTimeMillis() - REMEMBER_403_MS)) {
+                nativeRefused = true // remembered as not playing natively: a stuck page gets reloaded instead
                 startWeb(reason = null)
             } else {
                 loadNative(url, videoId, fresh)
@@ -629,20 +669,23 @@ class PlaybackController(
 
     // ---- Web player ----
 
-    /** Switches the current video to the web player. */
-    fun fallbackToWeb(reason: String?, remember: Boolean) {
+    /**
+     * Switches the current video to the web player. [startMs]: where the native player stopped (after
+     * an error it's empty and can't say).
+     */
+    fun fallbackToWeb(reason: String?, remember: Boolean, startMs: Long? = null) {
         val videoId = _state.value.videoId ?: return
         if (_state.value.isWeb) return
         loadJob?.cancel() // e.g. still waiting for the connection
         if (remember && networkRetries == 0) scope.launch { fallbacks.add(FallbackVideo(videoId, System.currentTimeMillis(), reason)) }
-        scope.launch { if (_state.value.videoId == videoId) startWeb(reason) }
+        scope.launch { if (_state.value.videoId == videoId) startWeb(reason, startMs) }
     }
 
-    private suspend fun startWeb(reason: String?) {
+    private suspend fun startWeb(reason: String?, startMs: Long? = null) {
         val s = _state.value
         val videoId = s.videoId ?: return
         watchdogJob?.cancel()
-        val nativePosition = if (player.playbackState == Player.STATE_READY) player.currentPosition else 0L
+        val nativePosition = startMs ?: if (player.playbackState == Player.STATE_READY) player.currentPosition else 0L
         val resumeAt = nativePosition.takeIf { it > 0 } ?: positions.startAt(videoId, s.durationSeconds, false)
         // Something else started while the position was read.
         if (_state.value.videoId != videoId || _state.value.isWeb) return
