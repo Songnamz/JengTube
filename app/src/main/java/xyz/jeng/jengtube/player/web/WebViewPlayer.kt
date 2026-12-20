@@ -35,6 +35,13 @@ class WebViewPlayer(
     var wantsToPlay = false
         private set
 
+    /**
+     * Whether the page's video has loaded anything at all (HTML readyState above HAVE_NOTHING). A page
+     * stuck with nothing loaded is reloaded sooner (#51).
+     */
+    var pageHasData = false
+        private set
+
     /** The position the page last reported, without extrapolation. */
     val pagePositionMs: Long get() = positionMs
 
@@ -60,6 +67,7 @@ class WebViewPlayer(
         paused = item == null
         wantsToPlay = item != null
         positionMs = 0
+        pageHasData = false
         durationMs = C.TIME_UNSET
         ended = false
         buffering = item != null
@@ -70,8 +78,10 @@ class WebViewPlayer(
     fun onPageState(
         isPaused: Boolean, positionSec: Double, durationSec: Double, isEnded: Boolean, isBuffering: Boolean,
         userPaused: Boolean = false,
+        readyState: Int = 0,
     ) {
         if (mediaItem == null) return
+        pageHasData = readyState > 0
         paused = isPaused
         // Paused or played in the page itself (a tap on the video).
         if (userPaused) wantsToPlay = false else if (!isPaused) wantsToPlay = true

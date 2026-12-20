@@ -298,9 +298,9 @@ video.video-stream, video.html5-main-video {
     if (window.JengBridge) {
       if (v) {
         JengBridge.onState(!!v.paused, v.currentTime || 0, isFinite(v.duration) ? v.duration : -1,
-          !!v.ended, v.readyState < 3 && !v.paused, ad, location.href, userPaused);
+          !!v.ended, v.readyState < 3 && !v.paused, ad, location.href, userPaused, v.readyState);
       } else {
-        JengBridge.onState(true, 0, -1, false, true, false, location.href, false);
+        JengBridge.onState(true, 0, -1, false, true, false, location.href, false, 0);
       }
     }
   }

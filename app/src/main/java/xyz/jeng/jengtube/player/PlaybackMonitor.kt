@@ -17,6 +17,9 @@ private const val STALL_SECONDS = 6
 /** The web player loading this long while meant to play counts as stuck. */
 const val WEB_STUCK_SECONDS = 20
 
+/** Sooner when the page hasn't loaded any of the video at all: nothing is on its way (#51). */
+const val WEB_EMPTY_STUCK_SECONDS = 12
+
 /**
  * Checks playback once a second:
  * - phone calls: Android denies audio focus during a call, which keeps ExoPlayer paused even when
@@ -115,7 +118,8 @@ class PlaybackMonitor(
         val stuck = w.wantsToPlay && !moved &&
             w.playbackState != Player.STATE_ENDED && w.playbackState != Player.STATE_IDLE
         if (stuck) {
-            if (++webStuckSeconds == WEB_STUCK_SECONDS) {
+            val limit = if (w.pageHasData) WEB_STUCK_SECONDS else WEB_EMPTY_STUCK_SECONDS
+            if (++webStuckSeconds >= limit) {
                 webStuckSeconds = 0
                 onWebStuck()
             }

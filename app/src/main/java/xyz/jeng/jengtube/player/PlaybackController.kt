@@ -626,7 +626,14 @@ class PlaybackController(
             }
             val message = rootMessage(e)
             logError("extraction", e, message)
-            if (videoId != null) {
+            val restricted = restrictedVideoReason(e)
+            if (restricted != null) {
+                // The web player can't play it either: say why (its button is still there to try).
+                diag("YouTube won't play this video without the right account: $message")
+                _state.update { it.copy(loading = false, error = tr(restricted)) }
+                releaseHold()
+                if (videoId != null && _state.value.details == null) loadWebDetails(videoId, url)
+            } else if (videoId != null) {
                 // A web page instead of data is YouTube's hiccup, not this video's: try it natively next time (#42).
                 fallbackToWeb(reason = message, remember = !message.contains("Got HTML document"))
             } else {
@@ -730,7 +737,7 @@ class PlaybackController(
                 updateUpNext()
             }
             // For "Search in video": the web player has no caption list of its own.
-            if (_state.value.videoId == videoId) captionsForSearch()
+            if (_state.value.videoId == videoId && _state.value.isWeb) captionsForSearch()
         }
     }
 

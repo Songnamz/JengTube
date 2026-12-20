@@ -187,13 +187,13 @@ class WebPlayer(
         @JavascriptInterface
         fun onState(
             paused: Boolean, position: Double, duration: Double, ended: Boolean, buffering: Boolean, ad: Boolean,
-            url: String?, userPaused: Boolean,
+            url: String?, userPaused: Boolean, readyState: Int,
         ) {
             main.post {
                 checkMovedOn(url, ad)
                 // During an ad, report "buffering" so the notification doesn't show the ad's timeline.
                 player.onPageState(
-                    paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad, userPaused,
+                    paused, if (ad) 0.0 else position, if (ad) -1.0 else duration, ended && !ad, buffering || ad, userPaused, readyState,
                 )
             }
         }

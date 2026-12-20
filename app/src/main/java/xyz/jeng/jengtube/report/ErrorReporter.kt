@@ -105,7 +105,8 @@ class ErrorReporter(
     /**
      * Errors the app can't do anything about stay in the Error log on the phone but aren't sent:
      * no internet (#15, #16, #19, #27, #28, #29), a slow connection (#31) and YouTube's "confirm you're not a bot" check, which the web
-     * player already works around (#18), and videos YouTube doesn't offer here (#40).
+     * player already works around (#18), videos YouTube doesn't offer here (#40), and videos that need
+     * the right account: members only, age check, private (#50, #52, #53).
      */
     private fun worthReporting(entry: ErrorLogEntry): Boolean {
         val text = entry.message + "\n" + entry.stackTrace
@@ -158,6 +159,14 @@ class ErrorReporter(
             "java.net.ConnectException",
             "SignInConfirmNotBotException",
             "UNPLAYABLE: \"This video is not available\"",
+            // Videos that need an account allowed to watch them (#50, #52, #53): see restrictedVideoReason.
+            "PaidContentException",
+            "YoutubeMusicPremiumContentException",
+            "AgeRestrictedContentException",
+            "Sign in to confirm your age",
+            "PrivateContentException",
+            "GeographicRestrictionException",
+            "AccountTerminatedException",
         )
 
         private fun crashFile(context: Context) = File(context.filesDir, "last_crash.txt")
