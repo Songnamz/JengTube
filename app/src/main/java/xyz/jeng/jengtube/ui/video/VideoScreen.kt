@@ -381,7 +381,8 @@ private fun VideoDetailsList(
                         )
                     }
                 }
-                if (state.captions.isNotEmpty()) {
+                // On the web player the caption list may still be on its way: the sheet waits for it.
+                if (state.captions.isNotEmpty() || (state.isWeb && !details.isLive)) {
                     var transcript by remember { mutableStateOf(false) }
                     Pill(
                         icon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },

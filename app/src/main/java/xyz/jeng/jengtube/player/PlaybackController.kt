@@ -729,7 +729,31 @@ class PlaybackController(
                 _state.update { it.copy(details = details) }
                 updateUpNext()
             }
+            // For "Search in video": the web player has no caption list of its own.
+            if (_state.value.videoId == videoId) captionsForSearch()
         }
+    }
+
+    /**
+     * The caption tracks for searching inside the video. The web player skips (or failed) the native
+     * extraction that normally lists them, so they are fetched here, once more fresh if that fails.
+     */
+    suspend fun captionsForSearch(): List<CaptionOption> {
+        val s = _state.value
+        if (s.captions.isNotEmpty()) return s.captions
+        val url = s.url ?: return emptyList()
+        for (fresh in listOf(false, true)) {
+            try {
+                val captions = StreamSelector.captionOptions(repo.streamInfo(url, fresh))
+                if (_state.value.url == url && _state.value.captions.isEmpty()) _state.update { it.copy(captions = captions) }
+                return captions
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Try once more without the saved copy.
+            }
+        }
+        return emptyList()
     }
 
     /** The web page's title, once YouTube has filled it in (for videos opened from a link). */
